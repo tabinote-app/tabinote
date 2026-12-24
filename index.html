@@ -3502,9 +3502,11 @@
       }
       if (!user) return;
       const tripsRef = collection(db, 'artifacts', appId, 'public', 'data', 'trips');
+      let firstLoadDone = false;
+
       unsubTrips = onSnapshot(
         tripsRef,
-        (snapshot) => {
+        async (snapshot) => {
           const allTrips = [];
           snapshot.forEach((d) => {
             const data = d.data();
@@ -3514,6 +3516,45 @@
               allTrips.push(data);
             }
           });
+
+          // 首次載入雲端資料時，處理「未登入草稿自動合併」與「新帳號保留範例旅程」
+          if (!firstLoadDone) {
+            firstLoadDone = true;
+            const seedKey = `tabinote_seeded_${user.uid}`;
+            const localTrips = (typeof appData !== 'undefined' && Array.isArray(appData.trips)) ? appData.trips : [];
+            const remoteIds = new Set(allTrips.map(t => t.id));
+
+            // 1. 自動保留「未登入時自己新增的旅程」，避免登入後資料不見
+            const guestCustomTrips = localTrips.filter(
+              t => t && t.id && !t.id.startsWith('trip_demo_') && !remoteIds.has(t.id)
+            );
+            for (const gt of guestCustomTrips) {
+              const payload = JSON.parse(JSON.stringify(gt));
+              payload.ownerId = user.uid;
+              if (!Array.isArray(payload.collaborators)) payload.collaborators = [];
+              allTrips.push(payload);
+              remoteIds.add(payload.id);
+              setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'trips', payload.id), payload).catch(() => {});
+            }
+            if (guestCustomTrips.length > 0 && window.showToast) {
+              window.showToast(`已自動保留並同步 ${guestCustomTrips.length} 趟未登入時規劃的旅程！`);
+            }
+
+            // 2. 新帳號首次登入且雲端尚無資料時，自動建立兩趟範例旅程（之後手動刪除就不會再出現）
+            if (allTrips.length === 0 && !localStorage.getItem(seedKey)) {
+              localStorage.setItem(seedKey, '1');
+              const demoTrips = getDemoData().trips || [];
+              for (const dt of demoTrips) {
+                const payload = JSON.parse(JSON.stringify(dt));
+                payload.id = `${dt.id}_${user.uid.slice(0, 6)}`;
+                payload.ownerId = user.uid;
+                if (!Array.isArray(payload.collaborators)) payload.collaborators = [];
+                allTrips.push(payload);
+                setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'trips', payload.id), payload).catch(() => {});
+              }
+            }
+          }
+
           allTrips.sort((a, b) => String(b.startDate || '').localeCompare(String(a.startDate || '')));
           if (window.__applySyncedTrips) {
             window.__applySyncedTrips(allTrips);
