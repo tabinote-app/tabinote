@@ -2105,6 +2105,36 @@
         + dayExpenses.reduce((s, ex) => s + itemCostToTWD(ex, trip), 0);
       const daySpentLocal = trip.currency === 'TWD' ? daySpentTWD : twdToLocal(daySpentTWD, trip.exchangeRate);
 
+      // 合併當日行程花費與獨立零星消費供右側欄明細列表顯示
+      const combinedDailyExpenses = [
+        ...dayItems
+          .filter(it => (Number(it.cost) || 0) > 0)
+          .map(it => ({
+            id: it.id,
+            title: it.title,
+            category: it.category,
+            cost: Number(it.cost) || 0,
+            costCurrency: it.costCurrency || trip.currency,
+            twd: itemCostToTWD(it, trip),
+            scope: it.expenseScope || 'shared',
+            splitCount: Math.max(1, Number(it.splitCount) || 1),
+            source: 'itinerary',
+            time: it.time || '',
+          })),
+        ...dayExpenses.map(ex => ({
+          id: ex.id,
+          title: ex.title,
+          category: ex.category || 'shopping',
+          cost: Number(ex.cost) || 0,
+          costCurrency: ex.costCurrency || trip.currency,
+          twd: itemCostToTWD(ex, trip),
+          scope: ex.expenseScope || 'shared',
+          splitCount: Math.max(1, Number(ex.splitCount) || 1),
+          source: 'standalone',
+          time: '',
+        })),
+      ];
+
       return `
         <div class="animate-fade space-y-6 ${state.fieldMode ? 'field-mode' : ''}">
           <!-- 旅程標頭 -->
@@ -2296,46 +2326,62 @@
                   <div class="grid grid-cols-2 gap-2">
                     <select name="expenseScope" onchange="this.form.splitCount.disabled=(this.value==='personal'); if(this.value==='personal') this.form.splitCount.value=1;" class="px-2.5 py-1.5 rounded-xl bg-white border border-line text-xs">
                       <option value="shared">共同開銷（公帳）</option>
-                      <option value="personal">個人開銷</option>
+                      <option value="personal">個人開銷（自己的）</option>
                     </select>
-                    <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white border border-line text-xs">
-                      <span class="text-muted shrink-0">分帳</span>
-                      <input name="splitCount" type="number" min="1" max="50" value="1" class="w-full text-center font-semibold focus:outline-none disabled:opacity-40" />
-                      <span class="text-muted shrink-0">人</span>
+                    <div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white border border-line">
+                      <span class="text-[11px] text-muted shrink-0">分帳</span>
+                      <input name="splitCount" type="number" min="1" max="50" value="1" class="w-full min-w-0 text-xs font-semibold text-ink focus:outline-none text-right" />
+                      <span class="text-[11px] text-muted shrink-0">人</span>
                     </div>
                   </div>
-                  <div class="flex items-center gap-2">
-                    <select name="costCurrency" class="px-2.5 py-2 rounded-xl bg-white border border-line text-xs shrink-0">
-                      <option value="TWD">TWD</option>
+                  <div class="flex gap-2">
+                    <select name="costCurrency" class="px-2.5 py-2 rounded-xl bg-white border border-line text-xs font-medium text-ink shrink-0" title="選擇消費幣別">
+                      <option value="TWD" selected>TWD</option>
                       ${trip.currency !== 'TWD' ? `<option value="${trip.currency}">${trip.currency}</option>` : ''}
                     </select>
-                    <input name="cost" type="number" min="1" required placeholder="金額" class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white border border-line text-xs focus:outline-none focus:border-accent" />
-                    <button type="submit" class="px-3.5 py-2 rounded-xl bg-accent text-white text-xs font-semibold hover:opacity-95 transition shrink-0">記帳</button>
+                    <input id="quick-exp-amount" name="cost" type="number" min="1" required placeholder="金額" class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white border border-line text-sm focus:outline-none focus:border-accent" />
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-accent text-white text-xs font-semibold hover:opacity-95 transition shrink-0">記帳</button>
                   </div>
                 </form>
 
-                <!-- 零星消費列表 -->
-                ${dayExpenses.length > 0 ? `
-                  <div class="space-y-2 pt-1">
-                    ${dayExpenses.map(ex => {
-                      const exCur = ex.costCurrency || trip.currency;
-                      const exTwd = itemCostToTWD(ex, trip);
-                      return `
-                        <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-line bg-[#FCFBF9] text-xs">
+                <!-- 當日合併消費清單（行程內含 + 獨立零星） -->
+                <div class="space-y-2 max-h-[420px] overflow-y-auto pr-0.5">
+                  ${combinedDailyExpenses.length === 0 ? `
+                    <div class="text-center py-6 text-xs text-muted">本日尚未有任何花費紀錄</div>
+                  ` : combinedDailyExpenses.map(entry => {
+                    const cat = ITEM_CATEGORIES[entry.category] || ITEM_CATEGORIES.shopping;
+                    return `
+                      <div class="flex items-start justify-between gap-2.5 p-2.5 rounded-xl bg-white border border-line/80 hover:border-line transition">
+                        <div class="flex items-start gap-2.5 min-w-0">
+                          <span class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5" style="background:${cat.bg}; color:${cat.color};">
+                            <i data-lucide="${cat.icon}" class="w-3.5 h-3.5"></i>
+                          </span>
                           <div class="min-w-0">
-                            <div class="font-medium text-ink truncate">${escapeHtml(ex.title)}</div>
-                            <div class="text-[10px] text-muted">${ex.expenseScope === 'personal' ? '個人' : `公帳 (${ex.splitCount || 1}人)`} · ${formatMoney(ex.cost, exCur)}</div>
-                          </div>
-                          <div class="flex items-center gap-1.5 shrink-0">
-                            <span class="font-semibold text-ink">NT$${exTwd.toLocaleString()}</span>
-                            <button onclick="openExpenseModal('${ex.id}')" class="p-1 text-muted hover:text-ink" title="編輯"><i data-lucide="pencil" class="w-3 h-3"></i></button>
-                            <button onclick="deleteStandaloneExpense('${ex.id}')" class="p-1 text-muted hover:text-red-600" title="刪除"><i data-lucide="trash-2" class="w-3 h-3"></i></button>
+                            <div class="text-sm font-medium text-ink truncate">${escapeHtml(entry.title)}</div>
+                            <div class="flex items-center gap-1.5 text-[11px] text-muted mt-0.5">
+                              <span>${entry.source === 'itinerary' ? `行程${entry.time ? ' · ' + entry.time : ''}` : '零星消費'}</span>
+                              <span class="px-1.5 py-0.2 rounded ${entry.scope === 'personal' ? 'bg-amber-50 text-amber-700' : 'bg-accentSoft text-accent'}">${entry.scope === 'personal' ? '個人' : (entry.splitCount > 1 ? `共同÷${entry.splitCount}` : '共同')}</span>
+                              <span>·</span>
+                              <span>${formatMoney(entry.cost, entry.costCurrency)}</span>
+                            </div>
                           </div>
                         </div>
-                      `;
-                    }).join('')}
-                  </div>
-                ` : ''}
+                        <div class="text-right shrink-0 flex flex-col items-end gap-1">
+                          <span class="text-xs font-bold text-ink">NT$${entry.twd.toLocaleString()}</span>
+                          ${entry.scope !== 'personal' && entry.splitCount > 1 ? `<span class="text-[10px] text-accent">均分 NT$${Math.round(entry.twd / entry.splitCount).toLocaleString()}</span>` : ''}
+                          ${entry.source === 'standalone' ? `
+                            <div class="edit-only flex items-center gap-1">
+                              <button onclick="openExpenseModal('${entry.id}')" class="p-1 text-muted hover:text-ink" title="編輯"><i data-lucide="pencil" class="w-3 h-3"></i></button>
+                              <button onclick="deleteStandaloneExpense('${entry.id}')" class="p-1 text-muted hover:text-red-600" title="刪除"><i data-lucide="trash-2" class="w-3 h-3"></i></button>
+                            </div>
+                          ` : `
+                            <button onclick="openItemModal('${entry.id}')" class="edit-only text-[10px] text-accent hover:underline">改行程</button>
+                          `}
+                        </div>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
               </aside>
             </div>
           ` : state.activeTab === 'checklist' ? `
