@@ -2029,861 +2029,389 @@
                         <h2 class="font-serif text-xl font-bold leading-snug line-clamp-2">${escapeHtml(trip.title)}</h2>
                       </div>
                     </div>
-
-                    <!-- 資訊摘要 -->
+                    <!-- 卡片資訊 -->
                     <div class="p-5 flex-1 flex flex-col justify-between gap-4">
                       <div class="space-y-3">
-                        <div class="flex items-center justify-between text-xs text-muted">
-                          <span class="flex items-center gap-1.5">
-                            <i data-lucide="calendar" class="w-3.5 h-3.5"></i>
-                            ${trip.startDate} ~ ${trip.endDate}
-                          </span>
-                          <span class="font-semibold text-ink">${dates.length} 天</span>
-                        </div>
-                        <div class="grid grid-cols-3 gap-2 pt-2 border-t border-line/70 text-center">
-                          <div>
-                            <div class="text-xs text-muted">行程</div>
-                            <div class="text-sm font-semibold text-ink mt-0.5">${stats.visited}/${stats.totalItems}</div>
-                          </div>
-                          <div>
-                            <div class="text-xs text-muted">焦點回顧</div>
-                            <div class="text-sm font-semibold text-accent mt-0.5">${stats.highlights}</div>
-                          </div>
-                          <div>
-                            <div class="text-xs text-muted">已花費</div>
-                            <div class="text-sm font-semibold text-ink mt-0.5 truncate">${formatMoney(stats.totalSpent, trip.currency)}</div>
-                          </div>
-                        </div>
-                      </div>
-
-                      <!-- 卡片動作 -->
-                      <div class="flex items-center justify-between gap-2 pt-2 border-t border-line/70">
-                        <button onclick="openTrip('${trip.id}')" class="flex-1 py-2.5 rounded-xl bg-accentSoft text-accent text-sm font-semibold hover:opacity-90 transition">
-                          開啟旅程
-                        </button>
-                        <button onclick="openShareModal('${trip.id}')" class="p-2.5 rounded-xl border border-line text-accent hover:bg-accentSoft/60 transition" title="分享 / 共享協作">
-                          <i data-lucide="users" class="w-4 h-4"></i>
-                        </button>
-                        <button onclick="openTripModal('${trip.id}')" class="p-2.5 rounded-xl border border-line text-muted hover:text-ink hover:bg-[#F3EFE9] transition" title="編輯設定">
-                          <i data-lucide="settings-2" class="w-4 h-4"></i>
-                        </button>
-                        <button onclick="duplicateTrip('${trip.id}')" class="p-2.5 rounded-xl border border-line text-muted hover:text-ink hover:bg-[#F3EFE9] transition" title="複製旅程">
-                          <i data-lucide="copy" class="w-4 h-4"></i>
-                        </button>
-                        <button onclick="deleteTrip('${trip.id}')" class="p-2.5 rounded-xl border border-line text-muted hover:text-red-600 hover:bg-red-50 transition" title="刪除">
-                          <i data-lucide="trash-2" class="w-4 h-4"></i>
-                        </button>
-                      </div>
-                    </div>
-                  </article>
-                `;
-              }).join('')}
-            </div>
-          `}
-        </div>
-      `;
-    }
-
-    /* -------------------------------------------------------------------------
-       4B. 旅程工作區 (Workspace)
-       ------------------------------------------------------------------------- */
-    function renderTripWorkspace(trip) {
-      const status = getTripStatus(trip);
-      const dates = ensureTripDays(trip);
-      const stats = calcTripStats(trip);
-
-      const tabItems = [
-        { id: 'plan', label: '每日行程', icon: 'calendar-days' },
-        { id: 'checklist', label: '行前清單', icon: 'check-square' },
-        { id: 'bookings', label: '票券與資訊', icon: 'ticket' },
-        { id: 'budget', label: '旅費預算', icon: 'pie-chart' },
-        { id: 'recap', label: '回顧總覽', icon: 'sparkles' },
-      ];
-
-      let contentHtml = '';
-      if (state.activeTab === 'plan') contentHtml = renderPlanTab(trip, dates);
-      else if (state.activeTab === 'checklist') contentHtml = renderChecklistTab(trip);
-      else if (state.activeTab === 'bookings') contentHtml = renderBookingsTab(trip);
-      else if (state.activeTab === 'budget') contentHtml = renderBudgetTab(trip, stats);
-      else if (state.activeTab === 'recap') contentHtml = renderRecapTab(trip, stats, dates);
-
-      return `
-        <div class="animate-fade space-y-6 ${state.fieldMode ? 'field-mode' : ''}">
-          <!-- 返回與旅程迷你標頭 -->
-          <div class="rounded-3xl p-5 sm:p-6 text-white shadow-sm relative overflow-hidden" style="background: ${getCoverCss(trip.coverPreset)};">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 relative z-10">
-              <div class="space-y-1.5">
-                <div class="flex items-center flex-wrap gap-2 text-xs font-medium opacity-90">
-                  <button onclick="goDashboard()" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/15 hover:bg-white/25 transition">
-                    <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> 返回列表
-                  </button>
-                  <span class="px-2.5 py-1 rounded-full bg-white/20">${status.badge}</span>
-                  <span>${trip.startDate} ~ ${trip.endDate}（${dates.length} 天）</span>
-                </div>
-                <h1 class="font-serif text-2xl sm:text-3xl font-bold tracking-tight">${escapeHtml(trip.title)}</h1>
-                <p class="text-xs sm:text-sm opacity-90 flex items-center gap-1.5">
-                  <i data-lucide="map-pin" class="w-3.5 h-3.5"></i>
-                  ${escapeHtml(trip.destination)} ・ 匯率 1 ${trip.currency} ≈ NT$${trip.exchangeRate}
-                </p>
-              </div>
-              <div class="flex items-center gap-2 shrink-0">
-                <button onclick="exportTripPDF()" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white/15 hover:bg-white/25 text-white transition flex items-center gap-1.5" title="匯出一頁式詳細行程總覽 PDF">
-                  <i data-lucide="printer" class="w-4 h-4"></i>
-                  <span>匯出 PDF</span>
-                </button>
-                <button onclick="openShareModal('${trip.id}')" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white/15 hover:bg-white/25 text-white transition flex items-center gap-1.5" title="指定帳號共享協作">
-                  <i data-lucide="users" class="w-4 h-4"></i>
-                  <span>共享協作</span>
-                </button>
-                <button onclick="toggleFieldMode()" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white/15 hover:bg-white/25 text-white transition flex items-center gap-1.5" title="切換現場翻閱模式">
-                  <i data-lucide="smartphone" class="w-4 h-4"></i>
-                  <span>${state.fieldMode ? '退出現場模式' : '現場模式'}</span>
-                </button>
-                <button onclick="openTripModal('${trip.id}')" class="p-2 rounded-xl bg-white/15 hover:bg-white/25 text-white transition" title="旅程設定">
-                  <i data-lucide="sliders-horizontal" class="w-4 h-4"></i>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <!-- 桌面端分頁導覽 -->
-          <div class="hidden lg:flex items-center gap-2 border-b border-line pb-3">
-            ${tabItems.map(t => `
-              <button onclick="switchTripTab('${t.id}')" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium transition ${
-                state.activeTab === t.id
-                  ? 'bg-accent text-white shadow-sm'
-                  : 'text-muted hover:text-ink hover:bg-white'
-              }">
-                <i data-lucide="${t.icon}" class="w-4 h-4"></i>
-                <span>${t.label}</span>
-              </button>
-            `).join('')}
-          </div>
-
-          <!-- 分頁內容 -->
-          <div>${contentHtml}</div>
-        </div>
-      `;
-    }
-
-    /* -------------------------------------------------------------------------
-       4C. 每日行程規劃 (Plan Tab)
-       ------------------------------------------------------------------------- */
-    function renderPlanTab(trip, dates) {
-      if (!state.activeDay || !dates.includes(state.activeDay)) state.activeDay = dates[0];
-      const dayIdx = dates.indexOf(state.activeDay);
-      const dayData = trip.days[state.activeDay] || { theme: '', items: [], expenses: [] };
-      const items = dayData.items || [];
-      const expenses = dayData.expenses || [];
-      const itemsTotalTWD = items.reduce((s, it) => s + itemCostToTWD(it, trip), 0);
-      const expTotalTWD = expenses.reduce((s, ex) => s + itemCostToTWD(ex, trip), 0);
-      const dayTotalTWD = itemsTotalTWD + expTotalTWD;
-      const dayTotalLocal = twdToLocal(dayTotalTWD, trip.exchangeRate);
-
-      // 合併當日行程花費與獨立消費紀錄供右側欄顯示
-      const combinedDailyExpenses = [
-        ...items
-          .filter(it => (Number(it.cost) || 0) > 0)
-          .map(it => ({
-            id: it.id,
-            title: it.title,
-            category: it.category,
-            cost: Number(it.cost) || 0,
-            costCurrency: it.costCurrency || trip.currency,
-            twd: itemCostToTWD(it, trip),
-            scope: it.expenseScope || 'shared',
-            splitCount: Math.max(1, Number(it.splitCount) || 1),
-            source: 'itinerary',
-            time: it.time || '',
-          })),
-        ...expenses.map(ex => ({
-          id: ex.id,
-          title: ex.title,
-          category: ex.category || 'shopping',
-          cost: Number(ex.cost) || 0,
-          costCurrency: ex.costCurrency || trip.currency,
-          twd: itemCostToTWD(ex, trip),
-          scope: ex.expenseScope || 'shared',
-          splitCount: Math.max(1, Number(ex.splitCount) || 1),
-          source: 'standalone',
-          time: '',
-        })),
-      ];
-
-      return `
-        <div class="space-y-5">
-          <!-- 橫向每日分頁條 -->
-          <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
-            ${dates.map((d, i) => {
-              const active = d === state.activeDay;
-              const cnt = (trip.days[d]?.items || []).length;
-              return `
-                <button onclick="selectDay('${d}')" class="shrink-0 px-4 py-2.5 rounded-2xl border text-left transition ${
-                  active
-                    ? 'bg-ink text-white border-ink shadow-sm'
-                    : 'bg-white text-ink border-line hover:border-accent/50'
-                }">
-                  <div class="text-[11px] font-medium ${active ? 'text-white/75' : 'text-muted'}">Day ${i + 1} · ${getWeekday(d)}</div>
-                  <div class="text-sm font-bold flex items-center gap-1.5 mt-0.5">
-                    <span>${formatShortDate(d)}</span>
-                    <span class="text-[10px] px-1.5 py-0.2 rounded-full ${active ? 'bg-white/20' : 'bg-[#F3EFE9] text-muted'}">${cnt}</span>
-                  </div>
-                </button>
-              `;
-            }).join('')}
-          </div>
-
-          <!-- 當日標題與操作 -->
-          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white border border-line rounded-2xl p-4 sm:px-5">
-            <div class="flex-1 min-w-0">
-              <div class="text-xs text-accent font-semibold tracking-wider uppercase">Day ${dayIdx + 1} ・ ${state.activeDay}（${getWeekday(state.activeDay)}）</div>
-              <div class="flex items-center gap-2 mt-1">
-                <h2 class="font-serif text-lg sm:text-xl font-bold text-ink truncate">${escapeHtml(dayData.theme || '今日行程')}</h2>
-                <button onclick="editDayTheme()" class="edit-only p-1 rounded-lg text-muted hover:text-ink hover:bg-[#F3EFE9]" title="修改今日主題">
-                  <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
-                </button>
-              </div>
-              <p class="text-xs text-muted mt-1">
-                本日小計：<span class="font-semibold text-ink">NT$${dayTotalTWD.toLocaleString()}</span>
-                ${trip.currency !== 'TWD' ? `（約 ${formatMoney(dayTotalLocal, trip.currency)}）` : ''}
-              </p>
-            </div>
-            <div class="edit-only flex items-center gap-2 shrink-0">
-              <button onclick="focusQuickExpense()" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white border border-line text-ink text-sm font-medium hover:bg-[#F3EFE9] transition">
-                <i data-lucide="receipt" class="w-4 h-4 text-accent"></i> 記錄當日消費
-              </button>
-              <button onclick="openItemModal()" class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-accent text-white text-sm font-medium shadow-sm hover:opacity-95 transition">
-                <i data-lucide="plus" class="w-4 h-4"></i> 新增行程
-              </button>
-            </div>
-          </div>
-
-          <!-- 左 2/3 行程時間軸 + 右 1/3 當日消費紀錄 -->
-          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-            <!-- 左側 2/3：時間軸卡片清單 -->
-            <div class="lg:col-span-2 min-w-0">
-              ${items.length === 0 ? `
-                <div class="editorial-card rounded-3xl p-10 text-center">
-                  <i data-lucide="calendar-plus" class="w-10 h-10 text-muted/40 mx-auto mb-3"></i>
-                  <p class="font-serif text-lg text-ink">Day ${dayIdx + 1} 還是空白的</p>
-                  <p class="text-sm text-muted mt-1 mb-4">把景點、餐廳、交通或備註加入這一天吧。</p>
-                  <button onclick="openItemModal()" class="px-4 py-2 rounded-xl bg-accentSoft text-accent text-sm font-semibold hover:opacity-90">新增第一筆行程</button>
-                </div>
-              ` : `
-                <div class="relative pl-4 sm:pl-6 space-y-4 before:content-[''] before:absolute before:left-[7px] sm:before:left-[11px] before:top-4 before:bottom-4 before:w-[2px] before:bg-line">
-                  ${items.map((it, idx) => {
-                    const cat = ITEM_CATEGORIES[it.category] || ITEM_CATEGORIES.sight;
-                    const isVisited = it.status === 'visited';
-                    const isMissed = it.status === 'missed';
-                    const hasHighlight = Boolean(it.highlight);
-                    const photos = getItemPhotos(it);
-                    const itCur = it.costCurrency || trip.currency;
-                    const itTwd = itemCostToTWD(it, trip);
-                    return `
-                      <div class="relative">
-                        <!-- 時間軸圓點 -->
-                        <span class="absolute -left-[15px] sm:-left-[19px] top-6 w-3.5 h-3.5 rounded-full border-2 border-paper ${
-                          isMissed ? 'bg-[#B85A4A]/70' : (hasHighlight ? 'bg-amber-500' : (isVisited ? 'bg-accent' : 'bg-[#CFC8BE]'))
-                        }"></span>
-
-                        <div class="editorial-card rounded-2xl p-4 sm:p-5 ${
-                          isMissed ? 'item-missed-card' : (isVisited && !state.fieldMode ? 'border-accent/30 bg-[#FCFDFC]' : '')
-                        }">
-                          <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                            <div class="flex-1 min-w-0 space-y-2">
-                              <!-- 時間 + 分類 + 狀態 -->
-                              <div class="flex items-center flex-wrap gap-2">
-                                <span class="font-mono text-sm font-bold text-ink bg-[#F4F1EC] px-2.5 py-0.5 rounded-lg">${escapeHtml(it.time || '--:--')}</span>
-                                <span class="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-0.5 rounded-full" style="color:${cat.color}; background:${cat.bg};">
-                                  <i data-lucide="${cat.icon}" class="w-3 h-3"></i>${cat.label}
-                                </span>
-                                ${isMissed ? `<span class="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#F9ECE9] text-[#A44E3F] border border-[#E5C5BF]">未達成</span>` : ''}
-                                ${hasHighlight ? `<span class="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200"><i data-lucide="star" class="w-3 h-3 fill-amber-500"></i>焦點回顧</span>` : ''}
-                                ${photos.length > 0 ? `<button onclick="openPhotoModal('${it.id}')" class="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-[#F3EFE9] text-ink hover:bg-[#E8E2D9] transition"><i data-lucide="image" class="w-3 h-3 text-accent"></i>${photos.length} 張影像</button>` : ''}
-                              </div>
-
-                              <!-- 標題 -->
-                              <h3 class="item-title font-serif text-lg font-bold text-ink ${isMissed ? 'item-missed-title' : (isVisited ? 'opacity-85' : '')}">${escapeHtml(it.title)}</h3>
-
-                              <!-- 地點 / 營業資訊 / 花費 -->
-                              <div class="item-meta flex flex-wrap gap-x-4 gap-y-1.5 text-xs sm:text-sm text-muted">
-                                ${it.location ? `<span class="inline-flex items-center gap-1"><i data-lucide="map-pin" class="w-3.5 h-3.5 shrink-0"></i>${escapeHtml(it.location)}</span>` : ''}
-                                ${it.hours ? `<span class="inline-flex items-center gap-1"><i data-lucide="clock" class="w-3.5 h-3.5 shrink-0"></i>${escapeHtml(it.hours)}</span>` : ''}
-                                ${it.cost > 0 ? `<span class="inline-flex items-center gap-1 font-medium text-ink"><i data-lucide="wallet" class="w-3.5 h-3.5 shrink-0 text-muted"></i>${formatMoney(it.cost, itCur)} ${itCur !== 'TWD' ? `<span class="text-xs text-muted font-normal">(≈NT$${itTwd.toLocaleString()})</span>` : (trip.currency !== 'TWD' ? `<span class="text-xs text-muted font-normal">(約${formatMoney(twdToLocal(itTwd, trip.exchangeRate), trip.currency)})</span>` : '')}</span>` : ''}
-                              </div>
-
-                              <!-- 備註 -->
-                              ${it.note ? `<p class="item-meta text-xs sm:text-sm text-[#4C514E] bg-[#FAF8F5] rounded-xl px-3 py-2 border border-line/70 leading-relaxed">${escapeHtml(it.note)}</p>` : ''}
-
-                              <!-- 影像紀錄縮圖條（免點開即可快速瀏覽） -->
-                              ${photos.length > 0 ? `
-                                <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pt-1">
-                                  ${photos.slice(0, 5).map(src => `
-                                    <img src="${src}" onclick="openPhotoModal('${it.id}')" class="w-12 h-12 rounded-xl object-cover shrink-0 border border-line cursor-pointer hover:opacity-90 transition" alt="行程影像" />
-                                  `).join('')}
-                                  ${photos.length > 5 ? `<button onclick="openPhotoModal('${it.id}')" class="w-12 h-12 rounded-xl bg-[#F3EFE9] text-xs font-semibold text-muted shrink-0 flex items-center justify-center">+${photos.length - 5}</button>` : ''}
-                                </div>
-                              ` : ''}
-
-                              <!-- 焦點回顧預覽 -->
-                              ${hasHighlight && it.highlight.memo ? `
-                                <div class="mt-2 p-3 rounded-xl bg-amber-50/70 border border-amber-100 flex items-start gap-3">
-                                  ${(it.highlight.photo || photos[0]) ? `<img src="${it.highlight.photo || photos[0]}" class="w-14 h-14 rounded-lg object-cover shrink-0 border border-amber-200" alt="回顧照片" />` : ''}
-                                  <div class="text-xs text-amber-900 space-y-1">
-                                    <div class="font-semibold">${'★'.repeat(it.highlight.rating || 5)}${'☆'.repeat(5 - (it.highlight.rating || 5))} 回顧短記</div>
-                                    <p class="leading-relaxed">${escapeHtml(it.highlight.memo)}</p>
-                                  </div>
-                                </div>
-                              ` : ''}
-                            </div>
-
-                            <!-- 操作按鈕列 -->
-                            <div class="flex sm:flex-col items-center sm:items-end gap-1.5 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-line/60">
-                              <div class="flex items-center flex-wrap justify-end gap-1.5">
-                                <button onclick="toggleItemVisited('${it.id}')" class="px-2.5 py-1.5 rounded-xl text-xs font-medium border transition flex items-center gap-1 ${
-                                  isVisited ? 'bg-accent text-white border-accent' : 'bg-white text-muted border-line hover:text-ink'
-                                }" title="切換已踩點狀態">
-                                  <i data-lucide="check" class="w-3.5 h-3.5"></i>
-                                  <span>${isVisited ? '已踩點' : '踩點'}</span>
-                                </button>
-                                <button onclick="toggleItemMissed('${it.id}')" class="px-2.5 py-1.5 rounded-xl text-xs font-medium border transition flex items-center gap-1 ${
-                                  isMissed ? 'bg-[#B85A4A] text-white border-[#B85A4A]' : 'bg-white text-muted border-line hover:text-[#A44E3F] hover:border-[#E5C5BF]'
-                                }" title="標記未達成（再次點擊可恢復）">
-                                  <i data-lucide="slash" class="w-3.5 h-3.5"></i>
-                                  <span>未達成</span>
-                                </button>
-                                ${it.mapUrl ? `
-                                  <a href="${escapeHtml(it.mapUrl)}" target="_blank" rel="noopener" class="px-2.5 py-1.5 rounded-xl text-xs font-medium bg-white border border-line text-ink hover:bg-[#F3EFE9] transition flex items-center gap-1">
-                                    <i data-lucide="navigation" class="w-3.5 h-3.5 text-accent"></i>導航
-                                  </a>
-                                ` : ''}
-                              </div>
-
-                              <div class="edit-only flex items-center gap-1 mt-0.5">
-                                <button onclick="openHighlightModal('${it.id}')" class="p-1.5 rounded-lg border border-line transition ${
-                                  hasHighlight ? 'bg-amber-50 text-amber-600 border-amber-200' : 'text-muted hover:text-amber-600 hover:bg-amber-50'
-                                }" title="焦點回顧">
-                                  <i data-lucide="star" class="w-3.5 h-3.5 ${hasHighlight ? 'fill-amber-500' : ''}"></i>
-                                </button>
-                                <button onclick="openPhotoModal('${it.id}')" class="relative p-1.5 rounded-lg border border-line transition ${
-                                  photos.length > 0 ? 'bg-accentSoft text-accent border-accent/30' : 'text-muted hover:text-accent hover:bg-accentSoft/60'
-                                }" title="影像紀錄（快速上傳多張照片）">
-                                  <i data-lucide="camera" class="w-3.5 h-3.5"></i>
-                                  ${photos.length > 0 ? `<span class="absolute -top-1.5 -right-1.5 min-w-[14px] h-[14px] px-0.5 rounded-full bg-accent text-white text-[9px] font-bold flex items-center justify-center leading-none">${photos.length}</span>` : ''}
-                                </button>
-                                <button onclick="moveItem('${it.id}', -1)" ${idx === 0 ? 'disabled' : ''} class="p-1.5 rounded-lg border border-line text-muted hover:text-ink disabled:opacity-30" title="上移">
-                                  <i data-lucide="arrow-up" class="w-3.5 h-3.5"></i>
-                                </button>
-                                <button onclick="moveItem('${it.id}', 1)" ${idx === items.length - 1 ? 'disabled' : ''} class="p-1.5 rounded-lg border border-line text-muted hover:text-ink disabled:opacity-30" title="下移">
-                                  <i data-lucide="arrow-down" class="w-3.5 h-3.5"></i>
-                                </button>
-                                <button onclick="openItemModal('${it.id}')" class="p-1.5 rounded-lg border border-line text-muted hover:text-ink" title="編輯">
-                                  <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
-                                </button>
-                                <button onclick="deleteItem('${it.id}')" class="p-1.5 rounded-lg border border-line text-muted hover:text-red-600 hover:bg-red-50" title="刪除">
-                                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    `;
-                  }).join('')}
-                </div>
-              `}
-            </div>
-
-            <!-- 右側 1/3：當日消費紀錄 Sticky 面板 -->
-            <aside class="lg:col-span-1 lg:sticky lg:top-20 space-y-4">
-              <div class="editorial-card rounded-3xl p-5 space-y-4">
-                <div class="flex items-start justify-between gap-2 border-b border-line pb-3">
-                  <div>
-                    <div class="text-[11px] font-semibold tracking-wider uppercase text-accent">Daily Expenses</div>
-                    <h3 class="font-serif text-lg font-bold text-ink mt-0.5">當日消費紀錄</h3>
-                  </div>
-                  <div class="text-right">
-                    <div class="font-serif text-xl font-bold text-ink leading-tight">NT$${dayTotalTWD.toLocaleString()}</div>
-                    ${trip.currency !== 'TWD' ? `<div class="text-[11px] text-muted mt-0.5">約 ${formatMoney(dayTotalLocal, trip.currency)}</div>` : ''}
-                  </div>
-                </div>
-
-                <!-- 快速新增當日零星消費表單 -->
-                <form onsubmit="addQuickDailyExpense(event)" class="edit-only space-y-2.5 bg-[#FAF8F5] rounded-2xl p-3.5 border border-line/80">
-                  <div class="text-xs font-semibold text-muted">快速記一筆（零星 / 額外開銷）</div>
-                  <input id="quick-exp-title" name="title" required placeholder="品項，例如：超商宵夜、扭蛋" class="w-full px-3 py-2 rounded-xl bg-white border border-line text-sm focus:outline-none focus:border-accent" />
-                  <div class="grid grid-cols-2 gap-2">
-                    <select name="expenseScope" onchange="this.form.splitCount.disabled = (this.value === 'personal'); if(this.value==='personal') this.form.splitCount.value=1;" class="px-2.5 py-2 rounded-xl bg-white border border-line text-xs text-ink">
-                      <option value="shared">共同開銷（公帳）</option>
-                      <option value="personal">個人開銷（自己的）</option>
-                    </select>
-                    <div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white border border-line">
-                      <span class="text-[11px] text-muted shrink-0">分帳</span>
-                      <input name="splitCount" type="number" min="1" max="50" value="1" class="w-full min-w-0 text-xs font-semibold text-ink focus:outline-none text-right" />
-                      <span class="text-[11px] text-muted shrink-0">人</span>
-                    </div>
-                  </div>
-                  <div class="flex gap-2">
-                    <select name="costCurrency" class="px-2.5 py-2 rounded-xl bg-white border border-line text-xs font-medium text-ink shrink-0" title="選擇消費幣別">
-                      <option value="TWD" selected>TWD</option>
-                      ${trip.currency !== 'TWD' ? `<option value="${trip.currency}">${trip.currency}</option>` : ''}
-                    </select>
-                    <input id="quick-exp-amount" name="cost" type="number" min="1" required placeholder="金額" class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white border border-line text-sm focus:outline-none focus:border-accent" />
-                    <button type="submit" class="px-4 py-2 rounded-xl bg-accent text-white text-xs font-semibold hover:opacity-95 transition shrink-0">記帳</button>
-                  </div>
-                </form>
-
-                <!-- 當日合併消費清單（行程內含 + 獨立零星） -->
-                <div class="space-y-2 max-h-[420px] overflow-y-auto pr-0.5">
-                  ${combinedDailyExpenses.length === 0 ? `
-                    <div class="text-center py-6 text-xs text-muted">本日尚未有任何花費紀錄</div>
-                  ` : combinedDailyExpenses.map(entry => {
-                    const cat = ITEM_CATEGORIES[entry.category] || ITEM_CATEGORIES.shopping;
-                    return `
-                      <div class="flex items-start justify-between gap-2.5 p-2.5 rounded-xl bg-white border border-line/80 hover:border-line transition">
-                        <div class="flex items-start gap-2.5 min-w-0">
-                          <span class="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5" style="background:${cat.bg}; color:${cat.color};">
-                            <i data-lucide="${cat.icon}" class="w-3.5 h-3.5"></i>
-                          </span>
-                          <div class="min-w-0">
-                            <div class="text-sm font-medium text-ink truncate">${escapeHtml(entry.title)}</div>
-                            <div class="flex items-center gap-1.5 text-[11px] text-muted mt-0.5">
-                              <span>${entry.source === 'itinerary' ? `行程${entry.time ? ' · ' + entry.time : ''}` : '零星消費'}</span>
-                              <span class="px-1.5 py-0.2 rounded ${entry.scope === 'personal' ? 'bg-amber-50 text-amber-700' : 'bg-accentSoft text-accent'}">${entry.scope === 'personal' ? '個人' : (entry.splitCount > 1 ? `共同÷${entry.splitCount}` : '共同')}</span>
-                              <span>·</span>
-                              <span>${formatMoney(entry.cost, entry.costCurrency)}</span>
-                            </div>
-                          </div>
-                        </div>
-                        <div class="text-right shrink-0 flex flex-col items-end gap-1">
-                          <span class="text-xs font-bold text-ink">NT$${entry.twd.toLocaleString()}</span>
-                          ${entry.scope !== 'personal' && entry.splitCount > 1 ? `<span class="text-[10px] text-accent">均分 NT$${Math.round(entry.twd / entry.splitCount).toLocaleString()}</span>` : ''}
-                          ${entry.source === 'standalone' ? `
-                            <div class="edit-only flex items-center gap-1">
-                              <button onclick="openExpenseModal('${entry.id}')" class="p-1 text-muted hover:text-ink" title="編輯"><i data-lucide="pencil" class="w-3 h-3"></i></button>
-                              <button onclick="deleteStandaloneExpense('${entry.id}')" class="p-1 text-muted hover:text-red-600" title="刪除"><i data-lucide="trash-2" class="w-3 h-3"></i></button>
-                            </div>
-                          ` : `
-                            <button onclick="openItemModal('${entry.id}')" class="edit-only text-[10px] text-accent hover:underline">改行程</button>
-                          `}
-                        </div>
-                      </div>
-                    `;
-                  }).join('')}
-                </div>
-              </div>
-            </aside>
-          </div>
-        </div>
-      `;
-    }
-
-    /* -------------------------------------------------------------------------
-       4D. 行前清單 (Checklist Tab)
-       ------------------------------------------------------------------------- */
-    function renderChecklistTab(trip) {
-      const list = trip.checklist || [];
-      const total = list.length;
-      const doneCount = list.filter(i => i.done).length;
-      const pct = total > 0 ? Math.round((doneCount / total) * 100) : 0;
-
-      // 依分類分組
-      const grouped = {};
-      PACKING_CATS.forEach(c => { grouped[c] = []; });
-      list.forEach(item => {
-        const key = PACKING_CATS.includes(item.category) ? item.category : '其他小物';
-        grouped[key].push(item);
-      });
-
-      return `
-        <div class="space-y-6 max-w-4xl">
-          <!-- 進度總覽卡片 -->
-          <div class="editorial-card rounded-3xl p-6 space-y-4">
-            <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
-              <div>
-                <p class="text-xs font-semibold text-accent uppercase tracking-wider">Packing Checklist</p>
-                <h2 class="font-serif text-2xl font-bold text-ink mt-0.5">行前清單</h2>
-              </div>
-              <div class="text-sm text-muted">
-                已完成 <span class="font-semibold text-ink">${doneCount} / ${total}</span> 項（${pct}%）
-              </div>
-            </div>
-            <div class="w-full h-2.5 bg-[#EFEAE2] rounded-full overflow-hidden">
-              <div class="h-full bg-accent transition-all duration-300" style="width:${pct}%"></div>
-            </div>
-
-            <!-- 新增項目表單 -->
-            <form onsubmit="addChecklistItem(event)" class="flex flex-col sm:flex-row gap-2.5 pt-2">
-              <select id="cl-cat" class="px-3 py-2.5 rounded-xl bg-[#FAF8F5] border border-line text-sm text-ink sm:w-40 shrink-0">
-                ${PACKING_CATS.map(c => `<option value="${c}">${c}</option>`).join('')}
-              </select>
-              <input id="cl-text" required placeholder="新增行前準備項目，例如：轉換插頭、雨傘..." class="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-line text-sm focus:outline-none focus:border-accent" />
-              <button type="submit" class="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-accent text-white text-sm font-medium hover:opacity-95 transition shrink-0">
-                <i data-lucide="plus" class="w-4 h-4"></i>新增
-              </button>
-            </form>
-          </div>
-
-          <!-- 分類清單 -->
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            ${PACKING_CATS.map(cat => {
-              const items = grouped[cat] || [];
-              if (items.length === 0) return '';
-              const catDone = items.filter(i => i.done).length;
-              return `
-                <div class="editorial-card rounded-2xl p-5 space-y-3">
-                  <div class="flex items-center justify-between border-b border-line pb-2.5">
-                    <h3 class="font-serif text-base font-bold text-ink">${escapeHtml(cat)}</h3>
-                    <span class="text-xs font-medium text-muted">${catDone}/${items.length}</span>
-                  </div>
-                  <div class="space-y-2">
-                    ${items.map(it => `
-                      <div class="flex items-center justify-between gap-2 group">
-                        <label class="flex items-center gap-2.5 flex-1 min-w-0 cursor-pointer py-1">
-                          <input type="checkbox" ${it.done ? 'checked' : ''} onchange="toggleChecklist('${it.id}')" class="w-4 h-4 rounded border-line accent-[#5C7461] shrink-0" />
-                          <span class="text-sm leading-snug truncate ${it.done ? 'line-through text-muted' : 'text-ink'}">${escapeHtml(it.text)}</span>
-                        </label>
-                        <button onclick="deleteChecklist('${it.id}')" class="p-1.5 rounded-lg text-muted hover:text-red-600 hover:bg-red-50 transition opacity-70 hover:opacity-100 shrink-0" title="刪除">
-                          <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                        </button>
-                      </div>
-                    `).join('')}
-                  </div>
-                </div>
-              `;
-            }).join('')}
-          </div>
-          ${total === 0 ? `
-            <div class="editorial-card rounded-3xl p-10 text-center">
-              <i data-lucide="check-square" class="w-10 h-10 text-muted/40 mx-auto mb-3"></i>
-              <p class="text-sm text-muted">尚未新增任何行前準備項目。</p>
-            </div>
-          ` : ''}
-        </div>
-      `;
-    }
-
-    /* -------------------------------------------------------------------------
-       4E. 票券與重要資訊 (Bookings Tab)
-       ------------------------------------------------------------------------- */
-    function renderBookingsTab(trip) {
-      const bookings = trip.bookings || [];
-      return `
-        <div class="space-y-5 max-w-4xl">
-          <div class="flex items-center justify-between">
-            <div>
-              <h2 class="font-serif text-xl font-bold text-ink">住宿、航班與票券夾</h2>
-              <p class="text-xs sm:text-sm text-muted mt-0.5">統一收納訂位代號、入住退房時間與當地緊急聯絡方式。</p>
-            </div>
-            <button onclick="openBookingModal()" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-accent text-white text-sm font-medium hover:opacity-95 transition">
-              <i data-lucide="plus" class="w-4 h-4"></i> 新增票券
-            </button>
-          </div>
-
-          ${bookings.length === 0 ? `
-            <div class="editorial-card rounded-3xl p-10 text-center">
-              <i data-lucide="ticket" class="w-10 h-10 text-muted/40 mx-auto mb-3"></i>
-              <p class="text-sm text-muted">尚未新增任何票券或訂位資料。</p>
-            </div>
-          ` : `
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-              ${bookings.map(b => `
-                <div class="editorial-card rounded-2xl p-5 flex flex-col justify-between gap-3 relative overflow-hidden">
-                  <div class="flex items-start justify-between gap-2">
-                    <div class="space-y-1">
-                      <span class="inline-block px-2.5 py-0.5 rounded-full bg-accentSoft text-accent text-[11px] font-semibold">${escapeHtml(b.type)}</span>
-                      <h3 class="font-serif text-base font-bold text-ink">${escapeHtml(b.title)}</h3>
-                    </div>
-                    <button onclick="deleteBooking('${b.id}')" class="p-1.5 text-muted hover:text-red-600 rounded-lg hover:bg-red-50 transition">
-                      <i data-lucide="trash-2" class="w-4 h-4"></i>
-                    </button>
-                  </div>
-                  <p class="text-xs sm:text-sm text-muted leading-relaxed">${escapeHtml(b.detail)}</p>
-                  ${b.code ? `
-                    <div class="pt-3 border-t border-dashed border-line flex items-center justify-between gap-2">
-                      <span class="font-mono text-xs font-semibold text-ink bg-[#F6F3EE] px-2.5 py-1 rounded-lg tracking-wider">${escapeHtml(b.code)}</span>
-                      <button onclick="copyText('${escapeHtml(b.code)}')" class="text-xs font-medium text-accent hover:underline flex items-center gap-1">
-                        <i data-lucide="copy" class="w-3.5 h-3.5"></i>複製代號
-                      </button>
-                    </div>
-                  ` : ''}
-                </div>
-              `).join('')}
-            </div>
-          `}
-        </div>
-      `;
-    }
-
-    /* -------------------------------------------------------------------------
-       4F. 旅費預算統計 (Budget Tab) — 支援「全部 / 我的個人 / 共同公帳」分流
-       ------------------------------------------------------------------------- */
-    function renderBudgetTab(trip, stats) {
-      const view = state.budgetView || 'all';
-      const budgetLocal = Number(trip.budget) || 0;
-      const budgetTWDExact = trip.currency === 'TWD' ? Math.round(budgetLocal) : toTWD(budgetLocal, trip.exchangeRate);
-
-      // 依目前檢視切換金額
-      const spentTWD = view === 'mine' ? stats.personalSpentTWD : (view === 'shared' ? stats.sharedSpentTWD : stats.totalSpentTWD);
-      const spentLocal = twdToLocal(spentTWD, trip.exchangeRate);
-      const activeCatMap = view === 'mine' ? stats.personalByCatTWD : (view === 'shared' ? stats.sharedByCatTWD : stats.byCatTWD);
-      const pct = budgetTWDExact > 0 ? Math.min(100, Math.round((spentTWD / budgetTWDExact) * 100)) : 0;
-      const over = budgetTWDExact > 0 && spentTWD > budgetTWDExact && view === 'all';
-      const viewLabel = view === 'mine' ? '我的個人開銷' : (view === 'shared' ? '共同公帳開銷' : '整趟總花費（Total Spending）');
-
-      return `
-        <div class="space-y-6 max-w-4xl">
-          <!-- 分流切換按鈕 -->
-          <div class="flex items-center gap-2 overflow-x-auto no-scrollbar">
-            ${[
-              ['all', `全部總覽 (NT$${stats.totalSpentTWD.toLocaleString()})`],
-              ['shared', `共同公帳 (NT$${stats.sharedSpentTWD.toLocaleString()})`],
-              ['mine', `我的個人 (NT$${stats.personalSpentTWD.toLocaleString()})`],
-            ].map(([k, lbl]) => `
-              <button onclick="state.budgetView='${k}'; render();" class="px-4 py-2 rounded-full text-xs sm:text-sm font-medium border whitespace-nowrap transition ${
-                view === k ? 'bg-ink text-white border-ink' : 'bg-white text-muted border-line hover:text-ink'
-              }">${lbl}</button>
-            `).join('')}
-          </div>
-
-          <!-- 總預算卡片：台幣優先顯示，下方輔以當地幣別換算 -->
-          <div class="editorial-card rounded-3xl p-6 space-y-4">
-            <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-              <div>
-                <p class="text-xs font-semibold text-muted uppercase tracking-wider">${viewLabel}</p>
-                <h2 class="font-serif text-3xl sm:text-4xl font-bold text-ink mt-1">NT$${spentTWD.toLocaleString()}</h2>
-                ${trip.currency !== 'TWD'
-                  ? `<p class="text-sm text-muted mt-1">約當地幣別 <span class="font-semibold text-ink">${formatMoney(spentLocal, trip.currency)}</span>（匯率 1 ${trip.currency} ≈ NT$${trip.exchangeRate}）</p>`
-                  : `<p class="text-sm text-muted mt-1">已統一以新台幣計算</p>`
-                }
-              </div>
-              <div class="sm:text-right text-sm">
-                <span class="text-muted">總預算：</span>
-                <span class="font-semibold text-ink">${budgetTWDExact > 0 ? `NT$${budgetTWDExact.toLocaleString()}` : '未設定'}</span>
-                ${budgetTWDExact > 0 && trip.currency !== 'TWD' ? `<div class="text-xs text-muted">（原設 ${formatMoney(budgetLocal, trip.currency)}）</div>` : ''}
-                ${budgetTWDExact > 0 && view === 'all' ? `<div class="text-xs mt-1 font-medium ${over ? 'text-red-600' : 'text-accent'}">${over ? `已超支 NT$${(spentTWD - budgetTWDExact).toLocaleString()}` : `尚餘 NT$${(budgetTWDExact - spentTWD).toLocaleString()}`}</div>` : ''}
-              </div>
-            </div>
-            ${budgetTWDExact > 0 && view === 'all' ? `
-              <div class="w-full h-3 bg-[#EFEAE2] rounded-full overflow-hidden">
-                <div class="h-full transition-all duration-500 ${over ? 'bg-red-500' : 'bg-accent'}" style="width:${pct}%"></div>
-              </div>
-            ` : ''}
-          </div>
-
-          <!-- 分類花費視覺化長條（統一台幣計算） -->
-          <div class="editorial-card rounded-3xl p-6 space-y-4">
-            <h3 class="font-serif text-lg font-bold text-ink">各類別花費佔比（${viewLabel}）</h3>
-            <div class="space-y-4">
-              ${Object.entries(ITEM_CATEGORIES).map(([key, meta]) => {
-                const amtTWD = activeCatMap[key] || 0;
-                const ratio = spentTWD > 0 ? Math.round((amtTWD / spentTWD) * 100) : 0;
-                return `
-                  <div class="space-y-1.5">
-                    <div class="flex items-center justify-between text-sm">
-                      <span class="inline-flex items-center gap-2 font-medium text-ink">
-                        <span class="w-6 h-6 rounded-lg flex items-center justify-center" style="background:${meta.bg}; color:${meta.color};">
-                          <i data-lucide="${meta.icon}" class="w-3.5 h-3.5"></i>
-                        </span>
-                        ${meta.label}
-                      </span>
-                      <span class="text-muted text-xs sm:text-sm">
-                        <span class="font-semibold text-ink">NT$${amtTWD.toLocaleString()}</span> · ${ratio}%
-                      </span>
-                    </div>
-                    <div class="w-full h-2 bg-[#F2EDE6] rounded-full overflow-hidden">
-                      <div class="h-full rounded-full transition-all duration-500" style="width:${ratio}%; background:${meta.color};"></div>
-                    </div>
-                  </div>
-                `;
-              }).join('')}
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    /* -------------------------------------------------------------------------
-       4G. 回顧總覽 & 焦點回顧牆 (Recap Tab)
-       ------------------------------------------------------------------------- */
-    function renderRecapTab(trip, stats, dates) {
-      const highlights = [];
-      dates.forEach((d, idx) => {
-        (trip.days[d]?.items || []).forEach(it => {
-          if (it.highlight) highlights.push({ ...it, date: d, dayNum: idx + 1 });
-        });
-      });
-
-      return `
-        <div class="space-y-6">
-          <!-- 回顧統計卡 -->
-          <div class="editorial-card rounded-3xl p-6 space-y-5">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <p class="text-xs font-semibold text-accent uppercase tracking-wider">Trip Recap</p>
-                <h2 class="font-serif text-2xl font-bold text-ink mt-0.5">旅程回顧總覽</h2>
-              </div>
-              <div class="flex items-center gap-2 shrink-0">
-                <button onclick="exportTripPDF()" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-line text-ink text-sm font-medium hover:bg-[#F3EFE9] transition shrink-0">
-                  <i data-lucide="printer" class="w-4 h-4 text-accent"></i>
-                  <span>匯出 PDF 行程表</span>
-                </button>
-                <button onclick="exportRecapPNG()" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-ink text-white text-sm font-medium hover:opacity-90 transition shrink-0">
-                  <i data-lucide="download" class="w-4 h-4"></i>
-                  <span>匯出回顧摘要卡 (PNG)</span>
-                </button>
-              </div>
-            </div>
-
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div class="bg-[#FAF8F5] rounded-2xl p-4 border border-line">
-                <div class="text-xs text-muted">總天數</div>
-                <div class="font-serif text-2xl font-bold text-ink mt-1">${dates.length} <span class="text-sm font-sans font-normal text-muted">天</span></div>
-              </div>
-              <div class="bg-[#FAF8F5] rounded-2xl p-4 border border-line">
-                <div class="text-xs text-muted">完成踩點</div>
-                <div class="font-serif text-2xl font-bold text-ink mt-1">${stats.visited} <span class="text-sm font-sans font-normal text-muted">/ ${stats.totalItems}</span></div>
-              </div>
-              <div class="bg-[#FAF8F5] rounded-2xl p-4 border border-line">
-                <div class="text-xs text-muted">焦點瞬間</div>
-                <div class="font-serif text-2xl font-bold text-amber-600 mt-1">${highlights.length}</div>
-              </div>
-              <div class="bg-[#FAF8F5] rounded-2xl p-4 border border-line">
-                <div class="text-xs text-muted">總花費（台幣）</div>
-                <div class="font-serif text-2xl font-bold text-accent mt-1">NT$${toTWD(stats.totalSpent, trip.exchangeRate).toLocaleString()}</div>
-              </div>
-            </div>
-
-            <!-- 整趟總結心得 -->
-            <div class="space-y-2 pt-2">
-              <label class="text-xs font-bold tracking-wider uppercase text-muted">整趟旅程總結心得</label>
-              <textarea onchange="updateSummaryNote(this.value)" rows="3" placeholder="寫下這趟旅程最難忘的氛圍、節奏或下次還想再訪的原因..." class="w-full px-4 py-3 rounded-2xl bg-[#FAF8F5] border border-line text-sm text-ink focus:outline-none focus:border-accent leading-relaxed">${escapeHtml(trip.summaryNote || '')}</textarea>
-            </div>
-          </div>
-
-          <!-- 單日焦點回顧明信片牆 -->
-          <div class="space-y-4">
-            <div class="flex items-center justify-between">
-              <h3 class="font-serif text-xl font-bold text-ink flex items-center gap-2">
-                <i data-lucide="star" class="w-5 h-5 text-amber-500 fill-amber-500"></i>
-                焦點回顧畫廊（Highlight Moments）
-              </h3>
-              <span class="text-xs text-muted">在每日行程點按「★」即可收錄</span>
-            </div>
-
-            ${highlights.length === 0 ? `
-              <div class="editorial-card rounded-3xl p-10 text-center">
-                <i data-lucide="camera" class="w-10 h-10 text-muted/40 mx-auto mb-3"></i>
-                <p class="font-serif text-lg text-ink">尚未收錄焦點回顧</p>
-                <p class="text-sm text-muted mt-1">回到「每日行程」，點擊任意行程的星星圖示，就能寫下心情、上傳照片並釘選到這裡。</p>
-              </div>
-            ` : `
-              <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                ${highlights.map(h => `
-                  <article class="editorial-card rounded-3xl overflow-hidden flex flex-col">
-                    ${h.highlight.photo ? `
-                      <div class="h-48 overflow-hidden bg-[#EFEAE2]">
-                        <img src="${h.highlight.photo}" class="w-full h-full object-cover" alt="${escapeHtml(h.title)}" />
-                      </div>
-                    ` : `
-                      <div class="h-28 px-5 flex items-center justify-between text-white" style="background: ${getCoverCss(trip.coverPreset)};">
-                        <span class="font-serif text-3xl font-bold opacity-80">Day ${h.dayNum}</span>
-                        <i data-lucide="sparkles" class="w-6 h-6 opacity-60"></i>
-                      </div>
-                    `}
-                    <div class="p-5 flex-1 flex flex-col justify-between gap-3">
-                      <div class="space-y-2">
                         <div class="flex items-center justify-between text-xs">
-                          <span class="font-medium text-accent">Day ${h.dayNum} · ${formatShortDate(h.date)}</span>
-                          <span class="text-amber-500 font-bold">${'★'.repeat(h.highlight.rating || 5)}${'☆'.repeat(5 - (h.highlight.rating || 5))}</span>
+                          <span class="inline-flex items-center gap-1.5 text-muted"><i data-lucide="calendar" class="w-3.5 h-3.5"></i> ${trip.startDate} ~ ${trip.endDate}</span>
+                          <span class="font-bold text-ink">${dates.length} 天</span>
                         </div>
-                        <h4 class="font-serif text-lg font-bold text-ink leading-snug">${escapeHtml(h.title)}</h4>
-                        <p class="text-sm text-[#494E4B] leading-relaxed">${escapeHtml(h.highlight.memo || '（尚未填寫短記）')}</p>
+                        <div class="grid grid-cols-3 gap-2 pt-3 border-t border-line/70 text-center">
+                          <div>
+                            <div class="text-[11px] text-muted">行程</div>
+                            <div class="font-bold text-ink text-sm mt-0.5">${stats.visited}/${stats.totalItems}</div>
+                          </div>
+                          <div>
+                            <div class="text-[11px] text-muted">焦點回顧</div>
+                            <div class="font-bold text-accent text-sm mt-0.5">${stats.highlights}</div>
+                          </div>
+                          <div>
+                            <div class="text-[11px] text-muted">已花費</div>
+                            <div class="font-bold text-ink text-sm mt-0.5">${formatMoney(stats.totalSpent, trip.currency)}</div>
+                          </div>
+                        </div>
                       </div>
-                      <button onclick="state.activeDay='${h.date}'; openHighlightModal('${h.id}');" class="text-xs font-medium text-muted hover:text-accent text-left pt-2 border-t border-line/70 flex items-center gap-1">
-                        <i data-lucide="pencil" class="w-3 h-3"></i>編輯這則回顧
-                      </button>
+                      <div class="flex items-center gap-2 pt-1">
+                        <button onclick="openTrip('${trip.id}')" class="flex-1 py-2.5 rounded-xl bg-accentSoft text-accent text-xs font-semibold hover:bg-accent hover:text-white transition text-center">開啟旅程</button>
+                        <button onclick="openShareModal('${trip.id}')" class="w-9 h-9 rounded-xl border border-line flex items-center justify-center text-muted hover:text-accent hover:bg-[#F3EFE9] transition shrink-0" title="共享協作"><i data-lucide="users" class="w-4 h-4"></i></button>
+                        <button onclick="openTripModal('${trip.id}')" class="w-9 h-9 rounded-xl border border-line flex items-center justify-center text-muted hover:text-ink hover:bg-[#F3EFE9] transition shrink-0" title="編輯旅程設定"><i data-lucide="sliders-horizontal" class="w-4 h-4"></i></button>
+                        <button onclick="duplicateTrip('${trip.id}')" class="w-9 h-9 rounded-xl border border-line flex items-center justify-center text-muted hover:text-ink hover:bg-[#F3EFE9] transition shrink-0" title="複製旅程"><i data-lucide="copy" class="w-4 h-4"></i></button>
+                        <button onclick="deleteTrip('${trip.id}')" class="w-9 h-9 rounded-xl border border-line flex items-center justify-center text-muted hover:text-red-600 hover:bg-red-50 transition shrink-0" title="刪除旅程"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                      </div>
                     </div>
                   </article>
-                `).join('')}
-              </div>
-            `}
-          </div>
+                `;
+              }).join('')}
+            </div>
+          `}
         </div>
       `;
     }
 
-    /* =========================================================================
-       5. 統計計算
-       ========================================================================= */
     function calcTripStats(trip) {
-      let totalItems = 0, visited = 0, highlights = 0, totalSpentTWD = 0;
-      let sharedSpentTWD = 0, personalSpentTWD = 0;
-      const byCatTWD = { sight: 0, food: 0, shopping: 0, transport: 0, stay: 0, exp: 0 };
-      const sharedByCatTWD = { sight: 0, food: 0, shopping: 0, transport: 0, stay: 0, exp: 0 };
-      const personalByCatTWD = { sight: 0, food: 0, shopping: 0, transport: 0, stay: 0, exp: 0 };
-
-      const curUid = window.__currentUser?.uid || null;
-
-      Object.values(trip.days || {}).forEach(day => {
+      const dates = getDatesInRange(trip.startDate, trip.endDate);
+      let totalItems = 0;
+      let visited = 0;
+      let highlights = 0;
+      let totalSpent = 0;
+      let totalSpentTWD = 0;
+      dates.forEach(d => {
+        const day = trip.days?.[d];
+        if (!day) return;
         (day.items || []).forEach(it => {
           totalItems++;
           if (it.status === 'visited') visited++;
           if (it.highlight) highlights++;
-          const twd = itemCostToTWD(it, trip);
-          const isPersonal = it.expenseScope === 'personal';
-          const isMine = !curUid || !it.ownerUid || it.ownerUid === curUid;
-          const split = Math.max(1, Number(it.splitCount) || 1);
-          totalSpentTWD += twd;
-          if (byCatTWD[it.category] !== undefined) byCatTWD[it.category] += twd;
-          if (isPersonal) {
-            if (isMine) {
-              personalSpentTWD += twd;
-              if (personalByCatTWD[it.category] !== undefined) personalByCatTWD[it.category] += twd;
-            }
-          } else {
-            sharedSpentTWD += twd;
-            if (sharedByCatTWD[it.category] !== undefined) sharedByCatTWD[it.category] += twd;
-            const myShare = Math.round(twd / split);
-            personalSpentTWD += myShare;
-            if (personalByCatTWD[it.category] !== undefined) personalByCatTWD[it.category] += myShare;
-          }
+          totalSpent += Number(it.cost) || 0;
+          totalSpentTWD += itemCostToTWD(it, trip);
         });
         (day.expenses || []).forEach(ex => {
-          const twd = itemCostToTWD(ex, trip);
-          const catKey = byCatTWD[ex.category] !== undefined ? ex.category : 'shopping';
-          const isPersonal = ex.expenseScope === 'personal';
-          const isMine = !curUid || !ex.ownerUid || ex.ownerUid === curUid;
-          const split = Math.max(1, Number(ex.splitCount) || 1);
-          totalSpentTWD += twd;
-          byCatTWD[catKey] += twd;
-          if (isPersonal) {
-            if (isMine) {
-              personalSpentTWD += twd;
-              personalByCatTWD[catKey] += twd;
-            }
-          } else {
-            sharedSpentTWD += twd;
-            sharedByCatTWD[catKey] += twd;
-            const myShare = Math.round(twd / split);
-            personalSpentTWD += myShare;
-            personalByCatTWD[catKey] += myShare;
-          }
+          totalSpent += Number(ex.cost) || 0;
+          totalSpentTWD += itemCostToTWD(ex, trip);
         });
       });
-      const totalSpent = twdToLocal(totalSpentTWD, trip.exchangeRate);
-      return {
-        totalItems, visited, highlights, totalSpent, totalSpentTWD,
-        sharedSpentTWD, personalSpentTWD, byCatTWD, sharedByCatTWD, personalByCatTWD,
-      };
+      return { totalItems, visited, highlights, totalSpent, totalSpentTWD };
     }
 
-    /* =========================================================================
-       6. Modal 操作（新增/編輯旅程、行程、焦點回顧、票券、資料備份）
-       ========================================================================= */
-    function openModal(title, html) {
+    function renderTripWorkspace(trip) {
+      const dates = ensureTripDays(trip);
+      if (!state.activeDay || !trip.days[state.activeDay]) state.activeDay = dates[0];
+      const stats = calcTripStats(trip);
+      const dayIdx = dates.indexOf(state.activeDay);
+      const dayData = trip.days[state.activeDay] || { theme: '', items: [], expenses: [] };
+      const dayItems = dayData.items || [];
+      const dayExpenses = dayData.expenses || [];
+      const daySpentTWD = dayItems.reduce((s, it) => s + itemCostToTWD(it, trip), 0)
+        + dayExpenses.reduce((s, ex) => s + itemCostToTWD(ex, trip), 0);
+      const daySpentLocal = trip.currency === 'TWD' ? daySpentTWD : twdToLocal(daySpentTWD, trip.exchangeRate);
+
+      return `
+        <div class="animate-fade space-y-6 ${state.fieldMode ? 'field-mode' : ''}">
+          <!-- 旅程標頭 -->
+          <div class="rounded-3xl p-6 text-white shadow-sm" style="background: ${getCoverCss(trip.coverPreset)};">
+            <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+              <div>
+                <div class="text-xs opacity-85 mb-1">${escapeHtml(trip.destination)} · ${trip.startDate} ~ ${trip.endDate}（${dates.length} 天）</div>
+                <h1 class="font-serif text-2xl sm:text-3xl font-bold">${escapeHtml(trip.title)}</h1>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <button onclick="openShareModal('${trip.id}')" class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-sm text-xs font-medium inline-flex items-center gap-1.5 transition">
+                  <i data-lucide="users" class="w-3.5 h-3.5"></i> 協作
+                </button>
+                <button onclick="exportTripPDF()" class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-sm text-xs font-medium inline-flex items-center gap-1.5 transition">
+                  <i data-lucide="file-text" class="w-3.5 h-3.5"></i> 匯出 PDF
+                </button>
+                <button onclick="toggleFieldMode()" class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-sm text-xs font-medium inline-flex items-center gap-1.5 transition">
+                  <i data-lucide="eye" class="w-3.5 h-3.5"></i> ${state.fieldMode ? '編輯模式' : '現場模式'}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 分頁導覽（在所有螢幕寬度都穩定顯示） -->
+          <div class="flex items-center gap-2 border-b border-line pb-3 overflow-x-auto no-scrollbar">
+            ${[
+              ['plan', 'calendar-days', '每日行程'],
+              ['checklist', 'check-square', '行前清單'],
+              ['bookings', 'ticket', '票券資訊'],
+              ['budget', 'pie-chart', '旅費預算'],
+              ['recap', 'sparkles', '回顧總覽'],
+            ].map(([tab, icon, label]) => `
+              <button onclick="switchTripTab('${tab}')" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium whitespace-nowrap transition ${
+                state.activeTab === tab ? 'bg-accent text-white shadow-sm' : 'text-muted hover:text-ink hover:bg-[#F3EFE9]'
+              }">
+                <i data-lucide="${icon}" class="w-4 h-4"></i><span>${label}</span>
+              </button>
+            `).join('')}
+          </div>
+
+          ${state.activeTab === 'plan' ? `
+            <!-- 天數切換列 -->
+            <div class="flex items-center gap-2.5 overflow-x-auto no-scrollbar pb-1">
+              ${dates.map((d, idx) => {
+                const count = (trip.days?.[d]?.items || []).length;
+                const active = state.activeDay === d;
+                return `
+                  <button onclick="selectDay('${d}')" class="px-4 py-2.5 rounded-2xl border transition shrink-0 text-left ${
+                    active ? 'bg-ink text-white border-ink shadow-sm' : 'bg-white text-ink border-line hover:border-ink/30'
+                  }">
+                    <div class="text-[11px] font-medium ${active ? 'text-white/75' : 'text-muted'}">Day ${idx + 1} · ${getWeekday(d)}</div>
+                    <div class="flex items-center gap-2 mt-0.5">
+                      <span class="text-sm font-bold tracking-tight">${formatShortDate(d)}</span>
+                      <span class="w-5 h-5 rounded-full text-[11px] font-semibold inline-flex items-center justify-center ${
+                        active ? 'bg-white/20 text-white' : 'bg-[#F3EFE9] text-muted'
+                      }">${count}</span>
+                    </div>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+
+            <!-- 單日標題卡片 -->
+            <div class="editorial-card rounded-3xl px-5 py-4 sm:px-6 sm:py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <div class="text-[11px] font-semibold tracking-wider text-accent uppercase">DAY ${dayIdx + 1} · ${state.activeDay}（${getWeekday(state.activeDay)}）</div>
+                <div class="flex items-center gap-2 mt-0.5">
+                  <h2 class="font-serif text-xl sm:text-2xl font-bold text-ink">${escapeHtml(dayData.theme || '未設定主題')}</h2>
+                  <button onclick="editDayTheme()" class="edit-only p-1 rounded-lg text-muted hover:text-ink hover:bg-[#F3EFE9] transition" title="編輯本日主題"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                </div>
+                <div class="text-xs text-muted mt-1">
+                  本日小計：<span class="font-bold text-ink">NT$${daySpentTWD.toLocaleString()}</span>
+                  ${trip.currency !== 'TWD' ? `<span class="ml-1">(約 ${formatMoney(daySpentLocal, trip.currency)})</span>` : ''}
+                </div>
+              </div>
+              <div class="edit-only flex items-center gap-2.5 shrink-0">
+                <button onclick="focusQuickExpense()" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white border border-line text-sm font-medium text-ink hover:bg-[#F3EFE9] transition">
+                  <i data-lucide="receipt" class="w-4 h-4 text-muted"></i> 記錄當日消費
+                </button>
+                <button onclick="openItemModal()" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-accent text-white text-sm font-medium hover:opacity-95 transition">
+                  <i data-lucide="plus" class="w-4 h-4"></i> 新增行程
+                </button>
+              </div>
+            </div>
+
+            <!-- 雙欄主區域：左側時間軸行程 / 右側當日消費紀錄 -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              <!-- 左側時間軸行程 -->
+              <div class="lg:col-span-8">
+                ${dayItems.length === 0 ? `
+                  <div class="editorial-card rounded-3xl py-14 text-center text-sm text-muted">本日尚未排入行程，點擊上方「新增行程」開始規劃。</div>
+                ` : `
+                  <div class="relative pl-6 space-y-4">
+                    <div class="absolute left-[7px] top-6 bottom-6 w-[1.5px] bg-line"></div>
+                    ${dayItems.map((it, idx) => {
+                      const cat = ITEM_CATEGORIES[it.category] || ITEM_CATEGORIES.sight;
+                      const itCur = it.costCurrency || trip.currency;
+                      const itTwd = itemCostToTWD(it, trip);
+                      const isVisited = it.status === 'visited';
+                      const isMissed = it.status === 'missed';
+                      const photoCount = getItemPhotos(it).length;
+                      return `
+                        <div class="relative">
+                          <span class="absolute -left-[22px] top-7 w-2.5 h-2.5 rounded-full border-2 border-[#FAF8F5] ${isVisited ? 'bg-accent' : (isMissed ? 'bg-[#B85A4A]' : 'bg-line')}"></span>
+                          <div class="editorial-card rounded-2xl p-4 sm:p-5 space-y-2.5 ${isMissed ? 'item-missed-card' : 'bg-white'}">
+                            <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                              <div class="space-y-1.5 min-w-0 flex-1">
+                                <div class="flex flex-wrap items-center gap-2">
+                                  <span class="font-mono text-xs font-bold px-2.5 py-0.5 rounded-lg bg-[#F5F2EC] text-ink">${escapeHtml(it.time || '--:--')}</span>
+                                  <span class="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-0.5 rounded-full" style="background:${cat.bg};color:${cat.color};">
+                                    <i data-lucide="${cat.icon}" class="w-3 h-3"></i>${cat.label}
+                                  </span>
+                                </div>
+                                <div class="font-serif text-lg font-bold text-ink ${isMissed ? 'item-missed-title' : ''}">${escapeHtml(it.title)}</div>
+                                <div class="text-xs text-muted flex flex-wrap items-center gap-x-3.5 gap-y-1">
+                                  ${it.location ? `<span class="inline-flex items-center gap-1"><i data-lucide="map-pin" class="w-3.5 h-3.5"></i>${escapeHtml(it.location)}</span>` : ''}
+                                  ${it.hours ? `<span class="inline-flex items-center gap-1"><i data-lucide="clock" class="w-3.5 h-3.5"></i>${escapeHtml(it.hours)}</span>` : ''}
+                                  ${it.cost > 0 ? `<span class="inline-flex items-center gap-1 font-semibold text-ink"><i data-lucide="wallet" class="w-3.5 h-3.5 text-muted"></i>${formatMoney(it.cost, itCur)}${itCur !== 'TWD' ? ` <span class="text-muted font-normal">(≈NT$${itTwd.toLocaleString()})</span>` : ''}</span>` : ''}
+                                </div>
+                              </div>
+                              <!-- 右側兩排操作按鈕 -->
+                              <div class="edit-only flex flex-col items-start sm:items-end gap-1.5 shrink-0">
+                                <div class="flex items-center gap-1.5">
+                                  <button onclick="toggleItemVisited('${it.id}')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border transition ${
+                                    isVisited ? 'bg-accent text-white border-accent' : 'bg-white text-muted border-line hover:text-accent hover:border-accent/50'
+                                  }">
+                                    <i data-lucide="check" class="w-3.5 h-3.5"></i>已踩點
+                                  </button>
+                                  <button onclick="toggleItemMissed('${it.id}')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border transition ${
+                                    isMissed ? 'bg-[#B85A4A] text-white border-[#B85A4A]' : 'bg-white text-muted border-line hover:text-[#B85A4A] hover:border-[#B85A4A]/50'
+                                  }">
+                                    <i data-lucide="slash" class="w-3 h-3"></i>未達成
+                                  </button>
+                                  ${it.mapUrl ? `
+                                    <a href="${escapeHtml(it.mapUrl)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border border-line bg-white text-ink hover:bg-[#F3EFE9] transition">
+                                      <i data-lucide="navigation" class="w-3 h-3"></i>導航
+                                    </a>
+                                  ` : ''}
+                                </div>
+                                <div class="flex items-center gap-1">
+                                  <button onclick="openHighlightModal('${it.id}')" class="w-7 h-7 rounded-lg border border-line flex items-center justify-center transition ${it.highlight ? 'bg-amber-50 border-amber-200 text-amber-500' : 'bg-white text-muted hover:text-amber-500'}" title="焦點回顧">
+                                    <i data-lucide="star" class="w-3.5 h-3.5 ${it.highlight ? 'fill-amber-400' : ''}"></i>
+                                  </button>
+                                  <button onclick="openPhotoModal('${it.id}')" class="w-7 h-7 rounded-lg border border-line flex items-center justify-center transition relative ${photoCount > 0 ? 'bg-accentSoft border-accent/30 text-accent' : 'bg-white text-muted hover:text-accent'}" title="影像紀錄">
+                                    <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+                                    ${photoCount > 0 ? `<span class="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-0.5 rounded-full bg-accent text-white text-[9px] font-bold flex items-center justify-center">${photoCount}</span>` : ''}
+                                  </button>
+                                  <button onclick="moveItem('${it.id}', -1)" ${idx === 0 ? 'disabled' : ''} class="w-7 h-7 rounded-lg border border-line bg-white flex items-center justify-center text-muted hover:text-ink disabled:opacity-30" title="上移">
+                                    <i data-lucide="arrow-up" class="w-3.5 h-3.5"></i>
+                                  </button>
+                                  <button onclick="moveItem('${it.id}', 1)" ${idx === dayItems.length - 1 ? 'disabled' : ''} class="w-7 h-7 rounded-lg border border-line bg-white flex items-center justify-center text-muted hover:text-ink disabled:opacity-30" title="下移">
+                                    <i data-lucide="arrow-down" class="w-3.5 h-3.5"></i>
+                                  </button>
+                                  <button onclick="openItemModal('${it.id}')" class="w-7 h-7 rounded-lg border border-line bg-white flex items-center justify-center text-muted hover:text-ink" title="編輯">
+                                    <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                                  </button>
+                                  <button onclick="deleteItem('${it.id}')" class="w-7 h-7 rounded-lg border border-line bg-white flex items-center justify-center text-muted hover:text-red-600" title="刪除">
+                                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                            ${it.note ? `<div class="px-3 py-2 rounded-xl bg-[#F7F5F0] text-xs text-muted leading-relaxed">${escapeHtml(it.note)}</div>` : ''}
+                          </div>
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                `}
+              </div>
+
+              <!-- 右側當日消費紀錄 -->
+              <aside class="lg:col-span-4 editorial-card rounded-3xl p-5 space-y-4">
+                <div class="flex items-start justify-between gap-2 pb-3 border-b border-line">
+                  <div>
+                    <div class="text-[10px] font-semibold tracking-[0.16em] text-muted uppercase">DAILY EXPENSES</div>
+                    <h3 class="font-serif text-lg font-bold text-ink mt-0.5">當日消費紀錄</h3>
+                  </div>
+                  <div class="text-right">
+                    <div class="font-serif text-xl font-bold text-ink">NT$${daySpentTWD.toLocaleString()}</div>
+                    ${trip.currency !== 'TWD' ? `<div class="text-[11px] text-muted">約 ${formatMoney(daySpentLocal, trip.currency)}</div>` : ''}
+                  </div>
+                </div>
+
+                <!-- 快速記一筆表單 -->
+                <form onsubmit="addQuickDailyExpense(event)" class="p-3.5 rounded-2xl bg-[#F7F5F0] border border-line/70 space-y-2.5">
+                  <div class="text-[11px] font-semibold text-muted">快速記一筆（零星 / 額外開銷）</div>
+                  <input id="quick-exp-title" name="title" required placeholder="品項，例如：超商宵夜、扭蛋" class="w-full px-3 py-2 rounded-xl bg-white border border-line text-xs focus:outline-none focus:border-accent" />
+                  <div class="grid grid-cols-2 gap-2">
+                    <select name="expenseScope" onchange="this.form.splitCount.disabled=(this.value==='personal'); if(this.value==='personal') this.form.splitCount.value=1;" class="px-2.5 py-1.5 rounded-xl bg-white border border-line text-xs">
+                      <option value="shared">共同開銷（公帳）</option>
+                      <option value="personal">個人開銷</option>
+                    </select>
+                    <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white border border-line text-xs">
+                      <span class="text-muted shrink-0">分帳</span>
+                      <input name="splitCount" type="number" min="1" max="50" value="1" class="w-full text-center font-semibold focus:outline-none disabled:opacity-40" />
+                      <span class="text-muted shrink-0">人</span>
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <select name="costCurrency" class="px-2.5 py-2 rounded-xl bg-white border border-line text-xs shrink-0">
+                      <option value="TWD">TWD</option>
+                      ${trip.currency !== 'TWD' ? `<option value="${trip.currency}">${trip.currency}</option>` : ''}
+                    </select>
+                    <input name="cost" type="number" min="1" required placeholder="金額" class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white border border-line text-xs focus:outline-none focus:border-accent" />
+                    <button type="submit" class="px-3.5 py-2 rounded-xl bg-accent text-white text-xs font-semibold hover:opacity-95 transition shrink-0">記帳</button>
+                  </div>
+                </form>
+
+                <!-- 零星消費列表 -->
+                ${dayExpenses.length > 0 ? `
+                  <div class="space-y-2 pt-1">
+                    ${dayExpenses.map(ex => {
+                      const exCur = ex.costCurrency || trip.currency;
+                      const exTwd = itemCostToTWD(ex, trip);
+                      return `
+                        <div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-line bg-[#FCFBF9] text-xs">
+                          <div class="min-w-0">
+                            <div class="font-medium text-ink truncate">${escapeHtml(ex.title)}</div>
+                            <div class="text-[10px] text-muted">${ex.expenseScope === 'personal' ? '個人' : `公帳 (${ex.splitCount || 1}人)`} · ${formatMoney(ex.cost, exCur)}</div>
+                          </div>
+                          <div class="flex items-center gap-1.5 shrink-0">
+                            <span class="font-semibold text-ink">NT$${exTwd.toLocaleString()}</span>
+                            <button onclick="openExpenseModal('${ex.id}')" class="p-1 text-muted hover:text-ink" title="編輯"><i data-lucide="pencil" class="w-3 h-3"></i></button>
+                            <button onclick="deleteStandaloneExpense('${ex.id}')" class="p-1 text-muted hover:text-red-600" title="刪除"><i data-lucide="trash-2" class="w-3 h-3"></i></button>
+                          </div>
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                ` : ''}
+              </aside>
+            </div>
+          ` : state.activeTab === 'checklist' ? `
+            <div class="editorial-card rounded-3xl p-6 space-y-4">
+              <form onsubmit="addChecklistItem(event)" class="flex flex-col sm:flex-row gap-2">
+                <select id="cl-cat" class="px-3 py-2 rounded-xl border border-line text-sm bg-white">${PACKING_CATS.map(c => `<option value="${c}">${c}</option>`).join('')}</select>
+                <input id="cl-text" required placeholder="新增行前準備項目..." class="flex-1 px-3.5 py-2 rounded-xl border border-line text-sm" />
+                <button type="submit" class="px-4 py-2 rounded-xl bg-accent text-white text-sm font-medium">新增</button>
+              </form>
+              <div class="space-y-2">
+                ${(trip.checklist || []).map(c => `
+                  <div class="flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-line bg-[#FCFBF9]">
+                    <label class="flex items-center gap-2.5 cursor-pointer flex-1">
+                      <input type="checkbox" ${c.done ? 'checked' : ''} onchange="toggleChecklist('${c.id}')" class="rounded border-line text-accent focus:ring-accent" />
+                      <span class="text-sm ${c.done ? 'line-through text-muted' : 'text-ink'}">${escapeHtml(c.text)}</span>
+                      <span class="text-[10px] px-2 py-0.5 rounded-full bg-[#F3EFE9] text-muted">${escapeHtml(c.category)}</span>
+                    </label>
+                    <button onclick="deleteChecklist('${c.id}')" class="text-muted hover:text-red-600 p-1"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : state.activeTab === 'bookings' ? `
+            <div class="editorial-card rounded-3xl p-6 space-y-4">
+              <div class="flex items-center justify-between">
+                <h2 class="font-serif text-xl font-bold text-ink">票券與重要資訊</h2>
+                <button onclick="openBookingModal()" class="px-4 py-2 rounded-xl bg-accent text-white text-sm font-medium">新增票券</button>
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                ${(trip.bookings || []).map(b => `
+                  <div class="rounded-2xl border border-line p-4 bg-[#FCFBF9] space-y-1.5">
+                    <div class="flex items-center justify-between">
+                      <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-accentSoft text-accent">${escapeHtml(b.type)}</span>
+                      <button onclick="deleteBooking('${b.id}')" class="text-muted hover:text-red-600"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                    </div>
+                    <div class="font-serif font-bold text-ink">${escapeHtml(b.title)}</div>
+                    <div class="text-xs text-muted">${escapeHtml(b.detail)}</div>
+                    ${b.code ? `<button onclick="copyText('${escapeHtml(b.code)}')" class="text-xs font-mono text-accent hover:underline">代號：${escapeHtml(b.code)}（點擊複製）</button>` : ''}
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : state.activeTab === 'budget' ? `
+            <div class="editorial-card rounded-3xl p-6 space-y-4">
+              <h2 class="font-serif text-xl font-bold text-ink">旅費預算總覽</h2>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div class="p-4 rounded-2xl bg-[#FAF8F5] border border-line">
+                  <div class="text-xs text-muted">預計總預算</div>
+                  <div class="font-serif text-2xl font-bold text-ink mt-1">${formatMoney(trip.budget || 0, trip.currency)}</div>
+                </div>
+                <div class="p-4 rounded-2xl bg-accentSoft border border-accent/20">
+                  <div class="text-xs text-accent">目前總花費（換算台幣）</div>
+                  <div class="font-serif text-2xl font-bold text-accent mt-1">NT$${stats.totalSpentTWD.toLocaleString()}</div>
+                </div>
+                <div class="p-4 rounded-2xl bg-[#FAF8F5] border border-line">
+                  <div class="text-xs text-muted">已排行程總數</div>
+                  <div class="font-serif text-2xl font-bold text-ink mt-1">${stats.totalItems} 站</div>
+                </div>
+              </div>
+            </div>
+          ` : `
+            <div class="editorial-card rounded-3xl p-6 space-y-4">
+              <div class="flex items-center justify-between">
+                <h2 class="font-serif text-xl font-bold text-ink">旅程回顧總覽</h2>
+                <button onclick="exportRecapPNG()" class="px-4 py-2 rounded-xl bg-accent text-white text-sm font-medium">匯出回顧圖 PNG</button>
+              </div>
+              <textarea onchange="updateSummaryNote(this.value)" rows="4" placeholder="寫下這趟旅程的整體心得..." class="w-full px-4 py-3 rounded-2xl border border-line text-sm">${escapeHtml(trip.summaryNote || '')}</textarea>
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    function openModal(title, bodyHtml) {
       document.getElementById('modal-title').textContent = title;
-      document.getElementById('modal-body').innerHTML = html;
+      document.getElementById('modal-body').innerHTML = bodyHtml;
       document.getElementById('modal-backdrop').classList.remove('hidden');
       if (window.lucide) lucide.createIcons();
     }
@@ -2892,63 +2420,44 @@
       document.getElementById('modal-backdrop').classList.add('hidden');
     }
 
-    // 旅程新增／編輯
     function openTripModal(tripId = null) {
       const existing = tripId ? appData.trips.find(t => t.id === tripId) : null;
-      const t = existing || {
-        title: '', destination: '', startDate: '2026-12-26', endDate: '2026-12-28',
-        coverPreset: 'sage', currency: 'JPY', exchangeRate: 0.215, budget: 30000,
-      };
+      const t = existing || { title: '', destination: '', startDate: '2026-10-10', endDate: '2026-10-14', coverPreset: 'sage', currency: 'JPY', exchangeRate: 0.215, budget: 50000 };
       openModal(existing ? '編輯旅程設定' : '新增旅程', `
-        <form onsubmit="saveTripForm(event, '${tripId || ''}')" class="space-y-4">
+        <form onsubmit="saveTripForm(event, '${tripId || ''}')" class="space-y-3.5">
           <div>
-            <label class="block text-xs font-semibold text-muted mb-1">旅程名稱</label>
-            <input name="title" required value="${escapeHtml(t.title)}" placeholder="例如：京都秋楓 5 日慢旅" class="w-full px-3.5 py-2.5 rounded-xl border border-line text-sm focus:outline-none focus:border-accent" />
+            <label class="block text-xs font-semibold text-muted mb-1">旅程標題</label>
+            <input name="title" required value="${escapeHtml(t.title)}" placeholder="例如：東京秋日散步" class="w-full px-3.5 py-2 rounded-xl border border-line text-sm" />
           </div>
           <div>
-            <label class="block text-xs font-semibold text-muted mb-1">國家 / 城市</label>
-            <input name="destination" required value="${escapeHtml(t.destination)}" placeholder="例如：日本・京都" class="w-full px-3.5 py-2.5 rounded-xl border border-line text-sm focus:outline-none focus:border-accent" />
+            <label class="block text-xs font-semibold text-muted mb-1">目的地</label>
+            <input name="destination" required value="${escapeHtml(t.destination)}" placeholder="例如：日本・東京" class="w-full px-3.5 py-2 rounded-xl border border-line text-sm" />
           </div>
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="block text-xs font-semibold text-muted mb-1">出發日期</label>
-              <input name="startDate" type="date" required value="${t.startDate}" class="w-full px-3.5 py-2.5 rounded-xl border border-line text-sm focus:outline-none focus:border-accent" />
+              <input name="startDate" type="date" required value="${escapeHtml(t.startDate)}" class="w-full px-3.5 py-2 rounded-xl border border-line text-sm" />
             </div>
             <div>
-              <label class="block text-xs font-semibold text-muted mb-1">回程日期</label>
-              <input name="endDate" type="date" required value="${t.endDate}" class="w-full px-3.5 py-2.5 rounded-xl border border-line text-sm focus:outline-none focus:border-accent" />
+              <label class="block text-xs font-semibold text-muted mb-1">結束日期</label>
+              <input name="endDate" type="date" required value="${escapeHtml(t.endDate)}" class="w-full px-3.5 py-2 rounded-xl border border-line text-sm" />
             </div>
           </div>
-          <div class="grid grid-cols-3 gap-3">
+          <div class="grid grid-cols-2 gap-3">
             <div>
-              <label class="block text-xs font-semibold text-muted mb-1">預設幣別</label>
-              <select name="currency" onchange="const r=CURRENCIES[this.value]?.rate; if(r) this.form.exchangeRate.value=r;" class="w-full px-3 py-2.5 rounded-xl border border-line text-sm bg-white">
-                ${Object.entries(CURRENCIES).map(([k, v]) => `<option value="${k}" ${t.currency===k?'selected':''}>${k}</option>`).join('')}
+              <label class="block text-xs font-semibold text-muted mb-1">幣別</label>
+              <select name="currency" class="w-full px-3 py-2 rounded-xl border border-line text-sm bg-white">
+                ${Object.keys(CURRENCIES).map(c => `<option value="${c}" ${t.currency === c ? 'selected' : ''}>${c}</option>`).join('')}
               </select>
             </div>
             <div>
-              <label class="block text-xs font-semibold text-muted mb-1">匯率 (→TWD)</label>
-              <input name="exchangeRate" type="number" step="0.001" required value="${t.exchangeRate}" class="w-full px-3 py-2.5 rounded-xl border border-line text-sm" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold text-muted mb-1">總預算 (外幣)</label>
-              <input name="budget" type="number" value="${t.budget}" class="w-full px-3 py-2.5 rounded-xl border border-line text-sm" />
+              <label class="block text-xs font-semibold text-muted mb-1">預計總預算（當地幣別）</label>
+              <input name="budget" type="number" min="0" value="${t.budget || 0}" class="w-full px-3.5 py-2 rounded-xl border border-line text-sm" />
             </div>
           </div>
-          <div>
-            <label class="block text-xs font-semibold text-muted mb-1.5">封面色調</label>
-            <div class="flex gap-2.5">
-              ${COVER_PRESETS.map(c => `
-                <label class="cursor-pointer">
-                  <input type="radio" name="coverPreset" value="${c.id}" class="sr-only peer" ${t.coverPreset===c.id?'checked':''} />
-                  <div class="w-10 h-10 rounded-xl peer-checked:ring-2 peer-checked:ring-ink peer-checked:ring-offset-2 transition" style="background:${c.css}" title="${c.label}"></div>
-                </label>
-              `).join('')}
-            </div>
-          </div>
-          <div class="flex justify-end gap-2 pt-3 border-t border-line">
-            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-line text-sm text-muted hover:bg-[#F3EFE9]">取消</button>
-            <button type="submit" class="px-5 py-2 rounded-xl bg-accent text-white text-sm font-medium hover:opacity-95">${existing ? '儲存變更' : '建立旅程'}</button>
+          <div class="flex justify-end gap-2 pt-2 border-t border-line">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-line text-sm text-muted">取消</button>
+            <button type="submit" class="px-5 py-2 rounded-xl bg-accent text-white text-sm font-medium">${existing ? '儲存設定' : '建立旅程'}</button>
           </div>
         </form>
       `);
@@ -2957,24 +2466,20 @@
     function saveTripForm(e, tripId) {
       e.preventDefault();
       const fd = new FormData(e.target);
-      const startDate = fd.get('startDate');
-      const endDate = fd.get('endDate');
-      if (endDate < startDate) {
-        showToast('回程日期不能早於出發日期');
-        return;
-      }
+      const currency = fd.get('currency') || 'JPY';
+      const rate = CURRENCIES[currency]?.rate || 1;
       if (tripId) {
-        const trip = appData.trips.find(t => t.id === tripId);
-        Object.assign(trip, {
-          title: fd.get('title').trim(),
-          destination: fd.get('destination').trim(),
-          startDate, endDate,
-          currency: fd.get('currency'),
-          exchangeRate: Number(fd.get('exchangeRate')) || 1,
-          budget: Number(fd.get('budget')) || 0,
-          coverPreset: fd.get('coverPreset') || 'sage',
-        });
-        ensureTripDays(trip);
+        const target = appData.trips.find(t => t.id === tripId);
+        if (target) {
+          target.title = fd.get('title').trim();
+          target.destination = fd.get('destination').trim();
+          target.startDate = fd.get('startDate');
+          target.endDate = fd.get('endDate');
+          target.currency = currency;
+          target.exchangeRate = rate;
+          target.budget = Number(fd.get('budget')) || 0;
+          ensureTripDays(target);
+        }
         saveData();
         closeModal();
         render();
@@ -2984,21 +2489,18 @@
           id: uid('trip'),
           title: fd.get('title').trim(),
           destination: fd.get('destination').trim(),
-          startDate, endDate,
-          currency: fd.get('currency'),
-          exchangeRate: Number(fd.get('exchangeRate')) || 1,
+          startDate: fd.get('startDate'),
+          endDate: fd.get('endDate'),
+          coverPreset: 'sage',
+          currency,
+          exchangeRate: rate,
           budget: Number(fd.get('budget')) || 0,
-          coverPreset: fd.get('coverPreset') || 'sage',
           summaryNote: '',
-          topMoments: ['', '', ''],
-          days: {},
-          checklist: [
-            { id: uid('cl'), category: '證件與錢包', text: '護照與簽證確認', done: false },
-            { id: uid('cl'), category: '3C 電子', text: 'eSIM / 網卡開通', done: false },
-          ],
-          bookings: [],
-          collaborators: [],
           ownerId: window.__currentUser?.uid || null,
+          collaborators: [],
+          days: {},
+          checklist: [],
+          bookings: [],
         };
         ensureTripDays(newTrip);
         appData.trips.unshift(newTrip);
@@ -3040,7 +2542,6 @@
         const isReg = defaultMode === 'register';
         openModal(isReg ? '註冊新帳號' : '登入帳號以同步不同裝置', `
           <div class="space-y-4">
-            <!-- 登入 / 註冊 分頁切換 -->
             <div class="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-[#F3EFE9]">
               <button type="button" onclick="openAccountModal('login')" class="py-2 rounded-xl text-sm font-medium transition ${!isReg ? 'bg-white text-ink shadow-sm' : 'text-muted hover:text-ink'}">
                 登入帳號
@@ -3061,11 +2562,11 @@
                 </div>
                 <div>
                   <label class="block text-xs font-semibold text-muted mb-1">帳號</label>
-                  <input name="account" required placeholder="輸入自訂帳號或 Email" class="w-full px-3.5 py-2.5 rounded-xl border border-line text-sm focus:outline-none focus:border-accent" />
+                  <input name="account" required placeholder="輸入自訂帳號（英文/數字）或 Email" class="w-full px-3.5 py-2.5 rounded-xl border border-line text-sm focus:outline-none focus:border-accent" />
                 </div>
                 <div>
                   <label class="block text-xs font-semibold text-muted mb-1">密碼</label>
-                  <input name="password" type="password" required minlength="4" placeholder="至少 4 個字元" class="w-full px-3.5 py-2.5 rounded-xl border border-line text-sm focus:outline-none focus:border-accent" />
+                  <input name="password" type="password" required minlength="6" placeholder="至少 6 個字元" class="w-full px-3.5 py-2.5 rounded-xl border border-line text-sm focus:outline-none focus:border-accent" />
                 </div>
                 <div class="flex justify-end gap-2 pt-2 border-t border-line">
                   <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-line text-sm text-muted">取消</button>
@@ -4058,9 +3559,12 @@
           if (window.__updateAccountUI) window.__updateAccountUI();
           if (window.showToast) window.showToast(`註冊成功！已產生固定協作 UID`);
         } catch (err) {
-          const msg = err.code === 'auth/email-already-in-use'
-            ? '此帳號已被註冊，請直接切換到「登入」'
-            : `註冊失敗：${err.message}`;
+          let msg = `註冊失敗：${err.message}`;
+          if (err.code === 'auth/email-already-in-use') msg = '此帳號已被註冊，請直接切換到「登入」';
+          else if (err.code === 'auth/weak-password') msg = '密碼太短，請輸入至少 6 個字元';
+          else if (err.code === 'auth/invalid-email') msg = '帳號格式不正確，請使用英文、數字或標準 Email';
+          else if (err.code === 'auth/operation-not-allowed') msg = '請先到 Firebase Authentication 開啟「電子郵件／密碼」登入';
+          else if (err.code === 'auth/unauthorized-domain') msg = '網域尚未授權！請到 Firebase Authorized domains 加入 tabinote-app.github.io';
           if (window.showToast) window.showToast(msg);
         }
       },
@@ -4075,9 +3579,10 @@
           if (window.__updateAccountUI) window.__updateAccountUI();
           if (window.showToast) window.showToast(`登入成功：${window.__currentUser.nickname}`);
         } catch (err) {
-          const msg = (err.code === 'auth/invalid-credential' || err.code === 'auth/wrong-password' || err.code === 'auth/user-not-found')
-            ? '帳號或密碼錯誤，請再確認一次'
-            : `登入失敗：${err.message}`;
+          let msg = `登入失敗：${err.message}`;
+          if (err.code === 'auth/invalid-credential' || err.code === 'auth/wrong-password' || err.code === 'auth/user-not-found') msg = '帳號或密碼錯誤，請再確認一次';
+          else if (err.code === 'auth/unauthorized-domain') msg = '網域尚未授權！請到 Firebase Authorized domains 加入 tabinote-app.github.io';
+          else if (err.code === 'auth/operation-not-allowed') msg = '請先到 Firebase Authentication 開啟「電子郵件／密碼」登入';
           if (window.showToast) window.showToast(msg);
         }
       },
