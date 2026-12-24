@@ -371,19 +371,12 @@
       return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
     }
 
-    // 本機帳號狀態與同步介面（免外部 Firebase 也能正常登入 / 登出）
+    // 本機帳號狀態與同步介面（將由下方 Firebase 模組自動升級為真實雲端同步）
     window.__currentUser = null;
     window.__cloud = {
       enabled: () => false,
-      loginWithNickname: (nickname, account) => {
-        window.__currentUser = {
-          uid: uid('user'),
-          nickname: nickname || account || '旅人',
-          account: account || '',
-        };
-        if (window.__updateAccountUI) window.__updateAccountUI();
-        showToast(`已登入：${window.__currentUser.nickname}`);
-      },
+      loginWithNickname: () => showToast('雲端元件載入中，請稍候再試'),
+      registerWithAccount: () => showToast('雲端元件載入中，請稍候再試'),
       logout: () => {
         window.__currentUser = null;
         if (window.__updateAccountUI) window.__updateAccountUI();
@@ -963,7 +956,8 @@
       el.classList.add('opacity-100', 'translate-y-0');
       clearTimeout(window.__toastTimer);
       window.__toastTimer = setTimeout(() => {
-        el.classList.add('opacity-0');
+        el.classList.remove('opacity-100', 'translate-y-0');
+        el.classList.add('opacity-0', '-translate-y-2');
       }, 2200);
     }
 
@@ -3109,7 +3103,11 @@
       const account = fd.get('account').trim();
       const password = fd.get('password');
       if (!nickname || !account || !password) return;
-      window.__cloud.loginWithNickname(nickname, account);
+      if (window.__cloud?.registerWithAccount) {
+        window.__cloud.registerWithAccount(nickname, account, password);
+      } else {
+        window.__cloud.loginWithNickname(nickname, account, password);
+      }
       closeModal();
     }
 
@@ -3119,7 +3117,7 @@
       const account = fd.get('account').trim();
       const password = fd.get('password');
       if (!account || !password) return;
-      window.__cloud.loginWithNickname(account, account);
+      window.__cloud.loginWithNickname(account, account, password);
       closeModal();
     }
 
@@ -3953,6 +3951,166 @@
       setTheme(savedTheme);
       render();
     });
+  </script>
+
+  <!-- Firebase 雲端帳號、固定 UID 與跨裝置即時同步模組 -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import {
+      getAuth,
+      createUserWithEmailAndPassword,
+      signInWithEmailAndPassword,
+      signOut,
+      onAuthStateChanged,
+      updateProfile,
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore,
+      doc,
+      setDoc,
+      deleteDoc,
+      onSnapshot,
+      collection,
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyD9llmTbvh9VeQBIFy_dAOLzJQhQK_rlDQ",
+      authDomain: "tabinote-48422.firebaseapp.com",
+      projectId: "tabinote-48422",
+      storageBucket: "tabinote-48422.firebasestorage.app",
+      messagingSenderId: "223061949524",
+      appId: "1:223061949524:web:c176b9a23db74933f181c1"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+    const appId = 'tabinote-48422';
+
+    const toEmail = (acc) => {
+      const s = String(acc || '').trim();
+      return s.includes('@') ? s : `${s}@tabinote.app`;
+    };
+
+    let unsubTrips = null;
+
+    function startSync(user) {
+      if (unsubTrips) {
+        unsubTrips();
+        unsubTrips = null;
+      }
+      if (!user) return;
+      const tripsRef = collection(db, 'artifacts', appId, 'public', 'data', 'trips');
+      unsubTrips = onSnapshot(
+        tripsRef,
+        (snapshot) => {
+          const allTrips = [];
+          snapshot.forEach((d) => {
+            const data = d.data();
+            const isOwner = data.ownerId === user.uid;
+            const isCollab = Array.isArray(data.collaborators) && data.collaborators.includes(user.uid);
+            if (isOwner || isCollab) {
+              allTrips.push(data);
+            }
+          });
+          allTrips.sort((a, b) => String(b.startDate || '').localeCompare(String(a.startDate || '')));
+          if (window.__applySyncedTrips) {
+            window.__applySyncedTrips(allTrips);
+          }
+        },
+        (err) => {
+          console.warn('Firestore 監聽失敗：', err);
+          if (window.showToast) window.showToast('雲端同步暫時失敗，請確認 Firestore 規則已開啟');
+        }
+      );
+    }
+
+    onAuthStateChanged(auth, (user) => {
+      if (user) {
+        window.__currentUser = {
+          uid: user.uid,
+          nickname: user.displayName || (user.email ? user.email.split('@')[0] : '旅人'),
+          account: user.email ? user.email.replace('@tabinote.app', '') : '',
+        };
+        if (window.__updateAccountUI) window.__updateAccountUI();
+        startSync(user);
+      } else {
+        if (unsubTrips) {
+          unsubTrips();
+          unsubTrips = null;
+        }
+        window.__currentUser = null;
+        if (window.__updateAccountUI) window.__updateAccountUI();
+      }
+    });
+
+    window.__cloud = {
+      enabled: () => true,
+      registerWithAccount: async (nickname, account, password) => {
+        try {
+          const cred = await createUserWithEmailAndPassword(auth, toEmail(account), password);
+          await updateProfile(cred.user, { displayName: nickname });
+          window.__currentUser = {
+            uid: cred.user.uid,
+            nickname,
+            account,
+          };
+          if (window.__updateAccountUI) window.__updateAccountUI();
+          if (window.showToast) window.showToast(`註冊成功！已產生固定協作 UID`);
+        } catch (err) {
+          const msg = err.code === 'auth/email-already-in-use'
+            ? '此帳號已被註冊，請直接切換到「登入」'
+            : `註冊失敗：${err.message}`;
+          if (window.showToast) window.showToast(msg);
+        }
+      },
+      loginWithNickname: async (account, _rawAcc, password) => {
+        try {
+          const cred = await signInWithEmailAndPassword(auth, toEmail(account), password);
+          window.__currentUser = {
+            uid: cred.user.uid,
+            nickname: cred.user.displayName || account,
+            account,
+          };
+          if (window.__updateAccountUI) window.__updateAccountUI();
+          if (window.showToast) window.showToast(`登入成功：${window.__currentUser.nickname}`);
+        } catch (err) {
+          const msg = (err.code === 'auth/invalid-credential' || err.code === 'auth/wrong-password' || err.code === 'auth/user-not-found')
+            ? '帳號或密碼錯誤，請再確認一次'
+            : `登入失敗：${err.message}`;
+          if (window.showToast) window.showToast(msg);
+        }
+      },
+      logout: async () => {
+        try {
+          await signOut(auth);
+        } catch (e) {
+          console.warn(e);
+        }
+        if (window.resetToInitialState) window.resetToInitialState();
+        if (window.showToast) window.showToast('已登出並還原初始狀態');
+      },
+      pushTrip: async (trip) => {
+        const user = auth.currentUser;
+        if (!user || !trip || !trip.id) return;
+        try {
+          const payload = JSON.parse(JSON.stringify(trip));
+          if (!payload.ownerId) payload.ownerId = user.uid;
+          await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'trips', trip.id), payload);
+        } catch (err) {
+          console.warn('同步旅程失敗：', err);
+        }
+      },
+      deleteRemoteTrip: async (tripId) => {
+        const user = auth.currentUser;
+        if (!user || !tripId) return;
+        try {
+          await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'trips', tripId));
+        } catch (err) {
+          console.warn('刪除雲端旅程失敗：', err);
+        }
+      },
+    };
   </script>
 </body>
 </html>
