@@ -1962,10 +1962,12 @@
       const counts = { all: appData.trips.length, upcoming: 0, ongoing: 0, done: 0 };
       appData.trips.forEach(t => { counts[getTripStatus(t).code]++; });
 
-      const filtered = appData.trips.filter(t => {
-        if (state.dashboardFilter === 'all') return true;
-        return getTripStatus(t).code === state.dashboardFilter;
-      });
+      const filtered = appData.trips
+        .filter(t => {
+          if (state.dashboardFilter === 'all') return true;
+          return getTripStatus(t).code === state.dashboardFilter;
+        })
+        .sort((a, b) => String(b.startDate || '').localeCompare(String(a.startDate || '')));
 
       return `
         <div class="animate-fade space-y-8">
