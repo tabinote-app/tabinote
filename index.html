@@ -2398,7 +2398,18 @@
 
       return `
         <div class="animate-fade space-y-6 ${state.fieldMode ? 'field-mode' : ''}">
-          <!-- 旅程標頭 -->
+${trip.isSharedReadOnly ? `
+            <div class="p-3.5 rounded-2xl bg-accentSoft border border-accent/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs sm:text-sm">
+              <div class="text-ink">
+                <strong>你正在瀏覽別人分享的行程（唯讀模式）</strong>
+                <span class="text-muted block sm:inline sm:ml-1">登入後可複製一份到自己的帳號獨立編輯，不會改到對方原稿。</span>
+              </div>
+              <button onclick="copySharedTripToMine()" class="px-4 py-2 rounded-xl bg-accent text-white text-xs font-semibold hover:opacity-95 transition shrink-0">
+                複製到我的旅程
+              </button>
+            </div>
+          ` : ''}          
+<!-- 旅程標頭 -->
           <div class="rounded-3xl p-6 text-white shadow-sm" style="background: ${getCoverCss(trip.coverPreset)};">
             <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
               <div>
@@ -2408,6 +2419,9 @@
               <div class="flex flex-wrap items-center gap-2 shrink-0">
                 <button onclick="openShareModal('${trip.id}')" class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-sm text-xs font-medium inline-flex items-center gap-1.5 transition">
                   <i data-lucide="users" class="w-3.5 h-3.5"></i> 協作
+                </button>
+<button onclick="openPublicShareModal('${trip.id}')" class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-sm text-xs font-medium inline-flex items-center gap-1.5 transition">
+                  <i data-lucide="share-2" class="w-3.5 h-3.5"></i> 分享
                 </button>
                 <button onclick="exportTripPDF()" class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-sm text-xs font-medium inline-flex items-center gap-1.5 transition">
                   <i data-lucide="file-text" class="w-3.5 h-3.5"></i> 匯出 PDF
@@ -2911,7 +2925,65 @@
       closeModal();
     }
 
-    // 指定帳號共享協作視窗
+/* =========================================================================
+       純分享連結 & QR Code（唯讀檢視 / 可複製一份到自己帳號，不影響原稿）
+       ========================================================================= */
+    function openPublicShareModal(tripId) {
+      const trip = appData.trips.find(t => t.id === tripId);
+      if (!trip) return;
+      // 產生專屬唯讀分享網址（把行程資料去掉私人照片以防網址過長，或走雲端 ID）
+      const baseUrl = `${location.origin}${location.pathname}`;
+      const shareUrl = `${baseUrl}?share=${encodeURIComponent(trip.id)}`;
+      const qrImgUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(shareUrl)}`;
+
+      // 若已登入，確保最新內容已同步到雲端（讓對方掃碼時讀得到最新版）
+      if (window.__currentUser && window.__cloud?.enabled()) {
+        window.__cloud.pushTrip(trip);
+      }
+
+      openModal('分享行程（唯讀 / 可複製）', `
+        <div class="space-y-4 text-sm text-center">
+          <p class="text-xs text-muted leading-relaxed text-left">
+            將下方 QR Code 或網址傳給同行夥伴（iPhone 或電腦瀏覽器皆可開啟）。對方開啟後可<strong>直接瀏覽行程</strong>，若登入帳號可按「複製到我的旅程」獨立編輯，<strong>不會影響你的原稿</strong>（需共同編輯請改用「協作」加入對方 UID）。
+          </p>
+          <div class="inline-flex flex-col items-center p-4 rounded-2xl bg-[#FAF8F5] border border-line mx-auto">
+            <img src="${qrImgUrl}" alt="分享行程 QR Code" class="w-44 h-44 rounded-xl bg-white p-2 border border-line" />
+            <div class="text-[11px] text-muted mt-2">掃描立即瀏覽「${escapeHtml(trip.title)}」</div>
+          </div>
+          <div class="flex gap-2">
+            <input id="public-share-url-input" readonly value="${escapeHtml(shareUrl)}" class="flex-1 min-w-0 px-3 py-2 rounded-xl bg-[#F5F2EC] border border-line text-xs font-mono text-ink" />
+            <button type="button" onclick="copyText('${escapeHtml(shareUrl)}')" class="px-4 py-2 rounded-xl bg-accent text-white text-xs font-semibold hover:opacity-95 shrink-0">複製網址</button>
+          </div>
+          <div class="text-[11px] text-amber-700 bg-amber-50 border border-amber-200/80 rounded-xl px-3 py-2 text-left">
+            提示：使用此分享連結前，請確認你已「登入 / 同步」帳號，讓對方可以從雲端讀取最新行程內容。
+          </div>
+        </div>
+      `);
+    }
+
+    window.copySharedTripToMine = function () {
+      const trip = getActiveTrip();
+      if (!trip) return;
+      if (!window.__currentUser) {
+        showToast('請先點擊右上角「登入 / 同步」後，再複製到你的旅程！');
+        openAccountModal('login');
+        return;
+      }
+      const copy = JSON.parse(JSON.stringify(trip));
+      copy.id = uid('trip');
+      copy.title = `${trip.title}（副本）`;
+      copy.ownerId = window.__currentUser.uid;
+      copy.collaborators = [];
+      copy.isSharedReadOnly = false;
+      appData.trips.unshift(copy);
+      state.activeTripId = copy.id;
+      saveData();
+      // 移除網址上的 ?share= 參數，正式變成自己的行程
+      history.replaceState({}, '', location.pathname);
+      render();
+      showToast('已複製到你的旅程！現在你可以自由編輯囉');
+    };    
+// 指定帳號共享協作視窗
     function openShareModal(tripId) {
       const trip = appData.trips.find(t => t.id === tripId);
       if (!trip) return;
@@ -3866,6 +3938,7 @@ endTime: (fd.get('endTime') || '').trim(),
     import {
       getFirestore,
       doc,
+      getDoc,
       setDoc,
       deleteDoc,
       onSnapshot,
@@ -3885,6 +3958,26 @@ endTime: (fd.get('endTime') || '').trim(),
     const auth = getAuth(app);
     const db = getFirestore(app);
     const appId = 'tabinote-48422';
+// 自動偵測網址是否有 ?share=xxx，若有則直接從雲端抓取該行程供唯讀瀏覽
+    const __shareTripId = new URLSearchParams(location.search).get('share');
+    if (__shareTripId) {
+      getDoc(doc(db, 'artifacts', appId, 'public', 'data', 'trips', __shareTripId))
+        .then((snap) => {
+          if (snap.exists()) {
+            const shared = snap.data();
+            shared.isSharedReadOnly = true;
+            if (typeof appData !== 'undefined' && Array.isArray(appData.trips)) {
+              const existIdx = appData.trips.findIndex(t => t.id === shared.id);
+              if (existIdx >= 0) appData.trips[existIdx] = shared;
+              else appData.trips.unshift(shared);
+            }
+            if (typeof openTrip === 'function') openTrip(shared.id);
+          } else if (window.showToast) {
+            window.showToast('找不到這筆分享的行程，可能已被刪除');
+          }
+        })
+        .catch(() => {});
+    }
 
     const toEmail = (acc) => {
       const s = String(acc || '').trim();
