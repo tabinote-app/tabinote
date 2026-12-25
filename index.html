@@ -147,6 +147,30 @@
     @media (min-width: 1024px) {
       .pb-safe { padding-bottom: 3rem; }
     }
+/* 手機版專用緊湊排版優化（嚴格限定 <= 639px，電腦版完全不會改變） */
+   @media (max-width: 639px) {
+     html { font-size: 14px; }
+     header > div { height: 3.35rem !important; padding-left: 0.875rem !important; padding-right: 0.875rem !important; }
+     main#app-root { padding-left: 0.875rem !important; padding-right: 0.875rem !important; padding-top: 0.875rem !important; }
+     main#app-root .space-y-8 > :not([hidden]) ~ :not([hidden]) { margin-top: 1.15rem !important; }
+     main#app-root .space-y-6 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.875rem !important; }
+     main#app-root h1.font-serif { font-size: 1.45rem !important; line-height: 1.3 !important; }
+     main#app-root h2.font-serif { font-size: 1.15rem !important; line-height: 1.35 !important; }
+     main#app-root .rounded-3xl.p-6 { padding: 1rem 1.1rem !important; border-radius: 1.25rem !important; }
+     main#app-root .editorial-card.rounded-3xl.px-5.py-4 { padding: 0.875rem 1rem !important; border-radius: 1.125rem !important; gap: 0.65rem !important; }
+     main#app-root .editorial-card.rounded-3xl.px-5.py-4 button { padding: 0.5rem 0.75rem !important; font-size: 0.78rem !important; white-space: nowrap !important; flex: 1 1 0%; justify-content: center; }
+     main#app-root .relative.pl-6 { padding-left: 1.2rem !important; }
+     main#app-root .relative.pl-6 > .space-y-4,
+     main#app-root .relative.pl-6.space-y-4 > :not([hidden]) ~ :not([hidden]) { margin-top: 0.65rem !important; }
+     main#app-root .relative.pl-6 .editorial-card.rounded-2xl { padding: 0.75rem 0.875rem !important; border-radius: 0.95rem !important; }
+     main#app-root .relative.pl-6 .font-serif.text-lg { font-size: 1.02rem !important; line-height: 1.35 !important; }
+     aside.editorial-card.rounded-3xl { padding: 1rem !important; border-radius: 1.25rem !important; }
+     main#app-root article .h-40 { height: 8.25rem !important; padding: 0.95rem 1.05rem !important; }
+     main#app-root article .p-5 { padding: 0.9rem 1rem !important; }
+     #mobile-bottom-nav { padding-top: 0.35rem !important; padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.35rem) !important; }
+     #mobile-bottom-nav .mnav-btn { padding-top: 0.25rem !important; padding-bottom: 0.25rem !important; font-size: 10px !important; }
+     #mobile-bottom-nav .mnav-btn svg { width: 1.15rem !important; height: 1.15rem !important; }
+   }
 
     /* 一頁式詳細行程總覽 PDF 列印樣式 */
     #print-sheet {
