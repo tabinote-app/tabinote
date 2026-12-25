@@ -4,6 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>旅途誌 TabiNote — 旅遊規劃與回顧</title>
+  <!-- PWA 上架與安裝支援 -->
+  <meta name="theme-color" content="#5C7461" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Google Fonts: Noto Serif TC + Noto Sans TC + Inter -->
@@ -3810,6 +3816,10 @@
       const savedTheme = localStorage.getItem(THEME_KEY) || 'sage';
       setTheme(savedTheme);
       render();
+      // 註冊 Service Worker 以符合 PWA 與 Google Play 商店打包標準
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      }
     });
   </script>
 
