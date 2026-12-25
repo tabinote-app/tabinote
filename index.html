@@ -458,7 +458,7 @@
                   return `
                     <tr style="border-bottom:${i === items.length - 1 ? 'none' : '1px dashed #ECE7DF'}; ${isMissed ? 'opacity:0.55; text-decoration:line-through;' : ''}">
                       <td style="width:14px; padding:${isSingle ? '1.5px 2px 1.5px 0' : '2.5px 2px 2.5px 0'}; vertical-align:top; color:#8A8E8A; font-weight:600;">${i + 1}.</td>
-                      <td style="width:${isSingle ? '34px' : '42px'}; padding:${isSingle ? '1.5px 3px 1.5px 0' : '2.5px 4px 2.5px 0'}; vertical-align:top; font-family:monospace; font-weight:700; color:#1E2022;">${escapeHtml(it.time || '--:--')}</td>
+                      <td style="width:${isSingle ? '34px' : '42px'}; padding:${isSingle ? '1.5px 3px 1.5px 0' : '2.5px 4px 2.5px 0'}; vertical-align:top; font-family:monospace; font-weight:700; color:#1E2022;">${escapeHtml(it.time || '--:--')}${it.endTime ? `<br><span style="font-weight:400; color:#6B706C; font-size:0.88em;">~ ${escapeHtml(it.endTime)}</span>` : ''}</td>
                       <td style="padding:${isSingle ? '1.5px 3px 1.5px 0' : '2.5px 4px 2.5px 0'}; vertical-align:top;">
                         <span style="display:inline-block; font-size:${isSingle ? '6.4px' : '7.5px'}; padding:0.5px 3px; border-radius:4px; background:${cat.bg}; color:${cat.color}; margin-right:2px; font-weight:600;">${cat.label}</span>
                         <span style="font-weight:600; color:#1E2022;">${escapeHtml(it.title)}</span>
@@ -2504,7 +2504,7 @@
                             <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                               <div class="space-y-1.5 min-w-0 flex-1">
                                 <div class="flex flex-wrap items-center gap-2">
-                                  <span class="font-mono text-xs font-bold px-2.5 py-0.5 rounded-lg bg-[#F5F2EC] text-ink">${escapeHtml(it.time || '--:--')}</span>
+                                  <span class="font-mono text-xs font-bold px-2.5 py-0.5 rounded-lg bg-[#F5F2EC] text-ink">${escapeHtml(it.time || '--:--')}${it.endTime ? ` - ${escapeHtml(it.endTime)}` : ''}</span>
                                   <span class="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-0.5 rounded-full" style="background:${cat.bg};color:${cat.color};">
                                     <i data-lucide="${cat.icon}" class="w-3 h-3"></i>${cat.label}
                                   </span>
@@ -2994,8 +2994,12 @@
         <form onsubmit="saveItemForm(event, '${itemId || ''}')" class="space-y-3.5">
           <div class="grid grid-cols-2 gap-3">
             <div>
-              <label class="block text-xs font-semibold text-muted mb-1">時間</label>
-              <input name="time" value="${escapeHtml(it.time)}" placeholder="10:30" class="w-full px-3.5 py-2 rounded-xl border border-line text-sm" />
+              <label class="block text-xs font-semibold text-muted mb-1">時間（結束時間選填）</label>
+              <div class="flex items-center gap-1.5">
+                <input name="time" value="${escapeHtml(it.time)}" placeholder="10:30" class="w-full min-w-0 px-2.5 py-2 rounded-xl border border-line text-sm" />
+                <span class="text-xs text-muted shrink-0">~</span>
+                <input name="endTime" value="${escapeHtml(it.endTime || '')}" placeholder="12:00" class="w-full min-w-0 px-2.5 py-2 rounded-xl border border-line text-sm" />
+              </div>
             </div>
             <div>
               <label class="block text-xs font-semibold text-muted mb-1">類別</label>
@@ -3089,6 +3093,7 @@
       const splitCount = scope === 'personal' ? 1 : Math.max(1, Number(fd.get('splitCount')) || 1);
       const payload = {
         time: fd.get('time').trim(),
+endTime: (fd.get('endTime') || '').trim(),
         category: fd.get('category'),
         title: fd.get('title').trim(),
         location: fd.get('location').trim(),
