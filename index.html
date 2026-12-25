@@ -2071,28 +2071,257 @@
     }
 
     function calcTripStats(trip) {
-      const dates = getDatesInRange(trip.startDate, trip.endDate);
-      let totalItems = 0;
-      let visited = 0;
-      let highlights = 0;
-      let totalSpent = 0;
-      let totalSpentTWD = 0;
-      dates.forEach(d => {
-        const day = trip.days?.[d];
-        if (!day) return;
+      let totalItems = 0, visited = 0, highlights = 0, totalSpentTWD = 0;
+      let sharedSpentTWD = 0, personalSpentTWD = 0;
+      const byCatTWD = { sight: 0, food: 0, shopping: 0, transport: 0, stay: 0, exp: 0 };
+      const sharedByCatTWD = { sight: 0, food: 0, shopping: 0, transport: 0, stay: 0, exp: 0 };
+      const personalByCatTWD = { sight: 0, food: 0, shopping: 0, transport: 0, stay: 0, exp: 0 };
+
+      const curUid = window.__currentUser?.uid || null;
+
+      Object.values(trip.days || {}).forEach(day => {
         (day.items || []).forEach(it => {
           totalItems++;
           if (it.status === 'visited') visited++;
           if (it.highlight) highlights++;
-          totalSpent += Number(it.cost) || 0;
-          totalSpentTWD += itemCostToTWD(it, trip);
+          const twd = itemCostToTWD(it, trip);
+          const isPersonal = it.expenseScope === 'personal';
+          const isMine = !curUid || !it.ownerUid || it.ownerUid === curUid;
+          const split = Math.max(1, Number(it.splitCount) || 1);
+          totalSpentTWD += twd;
+          if (byCatTWD[it.category] !== undefined) byCatTWD[it.category] += twd;
+          if (isPersonal) {
+            if (isMine) {
+              personalSpentTWD += twd;
+              if (personalByCatTWD[it.category] !== undefined) personalByCatTWD[it.category] += twd;
+            }
+          } else {
+            sharedSpentTWD += twd;
+            if (sharedByCatTWD[it.category] !== undefined) sharedByCatTWD[it.category] += twd;
+            const myShare = Math.round(twd / split);
+            personalSpentTWD += myShare;
+            if (personalByCatTWD[it.category] !== undefined) personalByCatTWD[it.category] += myShare;
+          }
         });
         (day.expenses || []).forEach(ex => {
-          totalSpent += Number(ex.cost) || 0;
-          totalSpentTWD += itemCostToTWD(ex, trip);
+          const twd = itemCostToTWD(ex, trip);
+          const catKey = byCatTWD[ex.category] !== undefined ? ex.category : 'shopping';
+          const isPersonal = ex.expenseScope === 'personal';
+          const isMine = !curUid || !ex.ownerUid || ex.ownerUid === curUid;
+          const split = Math.max(1, Number(ex.splitCount) || 1);
+          totalSpentTWD += twd;
+          byCatTWD[catKey] += twd;
+          if (isPersonal) {
+            if (isMine) {
+              personalSpentTWD += twd;
+              personalByCatTWD[catKey] += twd;
+            }
+          } else {
+            sharedSpentTWD += twd;
+            sharedByCatTWD[catKey] += twd;
+            const myShare = Math.round(twd / split);
+            personalSpentTWD += myShare;
+            personalByCatTWD[catKey] += myShare;
+          }
         });
       });
-      return { totalItems, visited, highlights, totalSpent, totalSpentTWD };
+      const totalSpent = twdToLocal(totalSpentTWD, trip.exchangeRate);
+      return {
+        totalItems, visited, highlights, totalSpent, totalSpentTWD,
+        sharedSpentTWD, personalSpentTWD, byCatTWD, sharedByCatTWD, personalByCatTWD,
+      };
+    }
+
+    function renderBudgetTab(trip, stats) {
+      const view = state.budgetView || 'all';
+      const budgetLocal = Number(trip.budget) || 0;
+      const budgetTWDExact = trip.currency === 'TWD' ? Math.round(budgetLocal) : toTWD(budgetLocal, trip.exchangeRate);
+
+      // 依目前檢視切換金額
+      const spentTWD = view === 'mine' ? stats.personalSpentTWD : (view === 'shared' ? stats.sharedSpentTWD : stats.totalSpentTWD);
+      const spentLocal = twdToLocal(spentTWD, trip.exchangeRate);
+      const activeCatMap = view === 'mine' ? stats.personalByCatTWD : (view === 'shared' ? stats.sharedByCatTWD : stats.byCatTWD);
+      const pct = budgetTWDExact > 0 ? Math.min(100, Math.round((spentTWD / budgetTWDExact) * 100)) : 0;
+      const over = budgetTWDExact > 0 && spentTWD > budgetTWDExact && view === 'all';
+      const viewLabel = view === 'mine' ? '我的個人開銷' : (view === 'shared' ? '共同公帳開銷' : '整趟總花費（Total Spending）');
+
+      return `
+        <div class="space-y-6 max-w-4xl">
+          <!-- 分流切換按鈕 -->
+          <div class="flex items-center gap-2 overflow-x-auto no-scrollbar">
+            ${[
+              ['all', `全部總覽 (NT$${stats.totalSpentTWD.toLocaleString()})`],
+              ['shared', `共同公帳 (NT$${stats.sharedSpentTWD.toLocaleString()})`],
+              ['mine', `我的個人 (NT$${stats.personalSpentTWD.toLocaleString()})`],
+            ].map(([k, lbl]) => `
+              <button onclick="state.budgetView='${k}'; render();" class="px-4 py-2 rounded-full text-xs sm:text-sm font-medium border whitespace-nowrap transition ${
+                view === k ? 'bg-ink text-white border-ink' : 'bg-white text-muted border-line hover:text-ink'
+              }">${lbl}</button>
+            `).join('')}
+          </div>
+
+          <!-- 總預算卡片：台幣優先顯示，下方輔以當地幣別換算 -->
+          <div class="editorial-card rounded-3xl p-6 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+              <div>
+                <p class="text-xs font-semibold text-muted uppercase tracking-wider">${viewLabel}</p>
+                <h2 class="font-serif text-3xl sm:text-4xl font-bold text-ink mt-1">NT$${spentTWD.toLocaleString()}</h2>
+                ${trip.currency !== 'TWD'
+                  ? `<p class="text-sm text-muted mt-1">約當地幣別 <span class="font-semibold text-ink">${formatMoney(spentLocal, trip.currency)}</span>（匯率 1 ${trip.currency} ≈ NT$${trip.exchangeRate}）</p>`
+                  : `<p class="text-sm text-muted mt-1">已統一以新台幣計算</p>`
+                }
+              </div>
+              <div class="sm:text-right text-sm">
+                <span class="text-muted">總預算：</span>
+                <span class="font-semibold text-ink">${budgetTWDExact > 0 ? `NT$${budgetTWDExact.toLocaleString()}` : '未設定'}</span>
+                ${budgetTWDExact > 0 && trip.currency !== 'TWD' ? `<div class="text-xs text-muted">（原設 ${formatMoney(budgetLocal, trip.currency)}）</div>` : ''}
+                ${budgetTWDExact > 0 && view === 'all' ? `<div class="text-xs mt-1 font-medium ${over ? 'text-red-600' : 'text-accent'}">${over ? `已超支 NT$${(spentTWD - budgetTWDExact).toLocaleString()}` : `尚餘 NT$${(budgetTWDExact - spentTWD).toLocaleString()}`}</div>` : ''}
+              </div>
+            </div>
+            ${budgetTWDExact > 0 && view === 'all' ? `
+              <div class="w-full h-3 bg-[#EFEAE2] rounded-full overflow-hidden">
+                <div class="h-full transition-all duration-500 ${over ? 'bg-red-500' : 'bg-accent'}" style="width:${pct}%"></div>
+              </div>
+            ` : ''}
+          </div>
+
+          <!-- 分類花費視覺化長條（統一台幣計算） -->
+          <div class="editorial-card rounded-3xl p-6 space-y-4">
+            <h3 class="font-serif text-lg font-bold text-ink">各類別花費佔比（${viewLabel}）</h3>
+            <div class="space-y-4">
+              ${Object.entries(ITEM_CATEGORIES).map(([key, meta]) => {
+                const amtTWD = activeCatMap[key] || 0;
+                const ratio = spentTWD > 0 ? Math.round((amtTWD / spentTWD) * 100) : 0;
+                return `
+                  <div class="space-y-1.5">
+                    <div class="flex items-center justify-between text-sm">
+                      <span class="inline-flex items-center gap-2 font-medium text-ink">
+                        <span class="w-6 h-6 rounded-lg flex items-center justify-center" style="background:${meta.bg}; color:${meta.color};">
+                          <i data-lucide="${meta.icon}" class="w-3.5 h-3.5"></i>
+                        </span>
+                        ${meta.label}
+                      </span>
+                      <span class="text-muted text-xs sm:text-sm">
+                        <span class="font-semibold text-ink">NT$${amtTWD.toLocaleString()}</span> · ${ratio}%
+                      </span>
+                    </div>
+                    <div class="w-full h-2 bg-[#F2EDE6] rounded-full overflow-hidden">
+                      <div class="h-full rounded-full transition-all duration-500" style="width:${ratio}%; background:${meta.color};"></div>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderRecapTab(trip, stats, dates) {
+      const highlights = [];
+      dates.forEach((d, idx) => {
+        (trip.days[d]?.items || []).forEach(it => {
+          if (it.highlight) highlights.push({ ...it, date: d, dayNum: idx + 1 });
+        });
+      });
+
+      return `
+        <div class="space-y-6">
+          <!-- 回顧統計卡 -->
+          <div class="editorial-card rounded-3xl p-6 space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <p class="text-xs font-semibold text-accent uppercase tracking-wider">Trip Recap</p>
+                <h2 class="font-serif text-2xl font-bold text-ink mt-0.5">旅程回顧總覽</h2>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <button onclick="exportTripPDF()" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-line text-ink text-sm font-medium hover:bg-[#F3EFE9] transition shrink-0">
+                  <i data-lucide="printer" class="w-4 h-4 text-accent"></i>
+                  <span>匯出 PDF 行程表</span>
+                </button>
+                <button onclick="exportRecapPNG()" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-ink text-white text-sm font-medium hover:opacity-90 transition shrink-0">
+                  <i data-lucide="download" class="w-4 h-4"></i>
+                  <span>匯出回顧摘要卡 (PNG)</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div class="bg-[#FAF8F5] rounded-2xl p-4 border border-line">
+                <div class="text-xs text-muted">總天數</div>
+                <div class="font-serif text-2xl font-bold text-ink mt-1">${dates.length} <span class="text-sm font-sans font-normal text-muted">天</span></div>
+              </div>
+              <div class="bg-[#FAF8F5] rounded-2xl p-4 border border-line">
+                <div class="text-xs text-muted">完成踩點</div>
+                <div class="font-serif text-2xl font-bold text-ink mt-1">${stats.visited} <span class="text-sm font-sans font-normal text-muted">/ ${stats.totalItems}</span></div>
+              </div>
+              <div class="bg-[#FAF8F5] rounded-2xl p-4 border border-line">
+                <div class="text-xs text-muted">焦點瞬間</div>
+                <div class="font-serif text-2xl font-bold text-amber-600 mt-1">${highlights.length}</div>
+              </div>
+              <div class="bg-[#FAF8F5] rounded-2xl p-4 border border-line">
+                <div class="text-xs text-muted">總花費（台幣）</div>
+                <div class="font-serif text-2xl font-bold text-accent mt-1">NT$${toTWD(stats.totalSpent, trip.exchangeRate).toLocaleString()}</div>
+              </div>
+            </div>
+
+            <!-- 整趟總結心得 -->
+            <div class="space-y-2 pt-2">
+              <label class="text-xs font-bold tracking-wider uppercase text-muted">整趟旅程總結心得</label>
+              <textarea onchange="updateSummaryNote(this.value)" rows="3" placeholder="寫下這趟旅程最難忘的氛圍、節奏或下次還想再訪的原因..." class="w-full px-4 py-3 rounded-2xl bg-[#FAF8F5] border border-line text-sm text-ink focus:outline-none focus:border-accent leading-relaxed">${escapeHtml(trip.summaryNote || '')}</textarea>
+            </div>
+          </div>
+
+          <!-- 單日焦點回顧明信片牆 -->
+          <div class="space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="font-serif text-xl font-bold text-ink flex items-center gap-2">
+                <i data-lucide="star" class="w-5 h-5 text-amber-500 fill-amber-500"></i>
+                焦點回顧畫廊（Highlight Moments）
+              </h3>
+              <span class="text-xs text-muted">在每日行程點按「★」即可收錄</span>
+            </div>
+
+            ${highlights.length === 0 ? `
+              <div class="editorial-card rounded-3xl p-10 text-center">
+                <i data-lucide="camera" class="w-10 h-10 text-muted/40 mx-auto mb-3"></i>
+                <p class="font-serif text-lg text-ink">尚未收錄焦點回顧</p>
+                <p class="text-sm text-muted mt-1">回到「每日行程」，點擊任意行程的星星圖示，就能寫下心情、上傳照片並釘選到這裡。</p>
+              </div>
+            ` : `
+              <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                ${highlights.map(h => `
+                  <article class="editorial-card rounded-3xl overflow-hidden flex flex-col">
+                    ${h.highlight.photo ? `
+                      <div class="h-48 overflow-hidden bg-[#EFEAE2]">
+                        <img src="${h.highlight.photo}" class="w-full h-full object-cover" alt="${escapeHtml(h.title)}" />
+                      </div>
+                    ` : `
+                      <div class="h-28 px-5 flex items-center justify-between text-white" style="background: ${getCoverCss(trip.coverPreset)};">
+                        <span class="font-serif text-3xl font-bold opacity-80">Day ${h.dayNum}</span>
+                        <i data-lucide="sparkles" class="w-6 h-6 opacity-60"></i>
+                      </div>
+                    `}
+                    <div class="p-5 flex-1 flex flex-col justify-between gap-3">
+                      <div class="space-y-2">
+                        <div class="flex items-center justify-between text-xs">
+                          <span class="font-medium text-accent">Day ${h.dayNum} · ${formatShortDate(h.date)}</span>
+                          <span class="text-amber-500 font-bold">${'★'.repeat(h.highlight.rating || 5)}${'☆'.repeat(5 - (h.highlight.rating || 5))}</span>
+                        </div>
+                        <h4 class="font-serif text-lg font-bold text-ink leading-snug">${escapeHtml(h.title)}</h4>
+                        <p class="text-sm text-[#494E4B] leading-relaxed">${escapeHtml(h.highlight.memo || '（尚未填寫短記）')}</p>
+                      </div>
+                      <button onclick="state.activeDay='${h.date}'; openHighlightModal('${h.id}');" class="text-xs font-medium text-muted hover:text-accent text-left pt-2 border-t border-line/70 flex items-center gap-1">
+                        <i data-lucide="pencil" class="w-3 h-3"></i>編輯這則回顧
+                      </button>
+                    </div>
+                  </article>
+                `).join('')}
+              </div>
+            `}
+          </div>
+        </div>
+      `;
     }
 
     function renderTripWorkspace(trip) {
@@ -2323,7 +2552,15 @@
 
                 <!-- 快速記一筆表單 -->
                 <form onsubmit="addQuickDailyExpense(event)" class="p-3.5 rounded-2xl bg-[#F7F5F0] border border-line/70 space-y-2.5">
-                  <div class="text-[11px] font-semibold text-muted">快速記一筆（零星 / 額外開銷）</div>
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="text-[11px] font-semibold text-muted">快速記一筆（零星 / 額外開銷）</div>
+                    <label class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-line text-[11px] font-medium text-accent hover:bg-accentSoft/60 cursor-pointer transition shrink-0 shadow-xs" title="拍照或上傳收據，自動翻譯並辨識金額填入表單">
+                      <i data-lucide="scan-line" class="w-3.5 h-3.5"></i>
+                      <span>拍照掃描收據</span>
+                      <input type="file" accept="image/*" capture="environment" onchange="scanReceiptForQuickExpense(this)" class="hidden" />
+                    </label>
+                  </div>
+                  <div id="receipt-scan-status" class="hidden text-[11px] px-2.5 py-1.5 rounded-xl bg-accentSoft text-accent flex items-center gap-1.5"></div>
                   <input id="quick-exp-title" name="title" required placeholder="品項，例如：超商宵夜、扭蛋" class="w-full px-3 py-2 rounded-xl bg-white border border-line text-xs focus:outline-none focus:border-accent" />
                   <div class="grid grid-cols-2 gap-2">
                     <select name="expenseScope" onchange="this.form.splitCount.disabled=(this.value==='personal'); if(this.value==='personal') this.form.splitCount.value=1;" class="px-2.5 py-1.5 rounded-xl bg-white border border-line text-xs">
@@ -2337,7 +2574,7 @@
                     </div>
                   </div>
                   <div class="flex gap-2">
-                    <select name="costCurrency" class="px-2.5 py-2 rounded-xl bg-white border border-line text-xs font-medium text-ink shrink-0" title="選擇消費幣別">
+                    <select id="quick-exp-currency" name="costCurrency" class="px-2.5 py-2 rounded-xl bg-white border border-line text-xs font-medium text-ink shrink-0" title="選擇消費幣別">
                       <option value="TWD" selected>TWD</option>
                       ${trip.currency !== 'TWD' ? `<option value="${trip.currency}">${trip.currency}</option>` : ''}
                     </select>
@@ -2426,33 +2663,7 @@
                 `).join('')}
               </div>
             </div>
-          ` : state.activeTab === 'budget' ? `
-            <div class="editorial-card rounded-3xl p-6 space-y-4">
-              <h2 class="font-serif text-xl font-bold text-ink">旅費預算總覽</h2>
-              <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div class="p-4 rounded-2xl bg-[#FAF8F5] border border-line">
-                  <div class="text-xs text-muted">預計總預算</div>
-                  <div class="font-serif text-2xl font-bold text-ink mt-1">${formatMoney(trip.budget || 0, trip.currency)}</div>
-                </div>
-                <div class="p-4 rounded-2xl bg-accentSoft border border-accent/20">
-                  <div class="text-xs text-accent">目前總花費（換算台幣）</div>
-                  <div class="font-serif text-2xl font-bold text-accent mt-1">NT$${stats.totalSpentTWD.toLocaleString()}</div>
-                </div>
-                <div class="p-4 rounded-2xl bg-[#FAF8F5] border border-line">
-                  <div class="text-xs text-muted">已排行程總數</div>
-                  <div class="font-serif text-2xl font-bold text-ink mt-1">${stats.totalItems} 站</div>
-                </div>
-              </div>
-            </div>
-          ` : `
-            <div class="editorial-card rounded-3xl p-6 space-y-4">
-              <div class="flex items-center justify-between">
-                <h2 class="font-serif text-xl font-bold text-ink">旅程回顧總覽</h2>
-                <button onclick="exportRecapPNG()" class="px-4 py-2 rounded-xl bg-accent text-white text-sm font-medium">匯出回顧圖 PNG</button>
-              </div>
-              <textarea onchange="updateSummaryNote(this.value)" rows="4" placeholder="寫下這趟旅程的整體心得..." class="w-full px-4 py-3 rounded-2xl border border-line text-sm">${escapeHtml(trip.summaryNote || '')}</textarea>
-            </div>
-          `}
+          ` : state.activeTab === 'budget' ? renderBudgetTab(trip, stats) : renderRecapTab(trip, stats, dates)}
         </div>
       `;
     }
@@ -2878,6 +3089,106 @@
       if (el) {
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
         setTimeout(() => el.focus(), 250);
+      }
+    }
+
+    // 拍照／上傳收據自動翻譯與辨識金額（使用 Gemini API，僅自動填入表單供使用者確認）
+    async function scanReceiptForQuickExpense(input) {
+      const file = input.files?.[0];
+      if (!file) return;
+      const statusEl = document.getElementById('receipt-scan-status');
+      const titleInput = document.getElementById('quick-exp-title');
+      const amountInput = document.getElementById('quick-exp-amount');
+      const currencySelect = document.getElementById('quick-exp-currency');
+
+      const setStatus = (msg, isError = false) => {
+        if (!statusEl) return;
+        statusEl.classList.remove('hidden', 'bg-accentSoft', 'text-accent', 'bg-red-50', 'text-red-600');
+        statusEl.classList.add(isError ? 'bg-red-50' : 'bg-accentSoft', isError ? 'text-red-600' : 'text-accent');
+        statusEl.textContent = msg;
+      };
+
+      setStatus('正在辨識與翻譯收據內容，請稍候...');
+
+      try {
+        // 讀取並適當壓縮圖片以加快辨識速度
+        const base64Data = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = ev => {
+            const img = new Image();
+            img.onload = () => {
+              const canvas = document.createElement('canvas');
+              const maxW = 1024;
+              const scale = Math.min(1, maxW / img.width);
+              canvas.width = Math.round(img.width * scale);
+              canvas.height = Math.round(img.height * scale);
+              canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+              const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+              resolve(dataUrl.split(',')[1]);
+            };
+            img.onerror = reject;
+            img.src = ev.target.result;
+          };
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+
+        const apiKey = "";
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+        const trip = getActiveTrip();
+        const prompt = `請分析這張收據或發票圖片，並嚴格回傳 JSON 格式：
+- "title": 將店家名稱與主要消費品項翻譯成簡短的繁體中文（例如："7-11 超商宵夜"、"松本清藥妝"、"拉麵"），字數控制在 15 字內。
+- "amount": 消費總金額的純數字（整數，無逗號與貨幣符號）。
+- "currency": 貨幣代碼（如 "JPY", "TWD", "KRW", "THB", "USD", "EUR"）。若無法判斷，請預設 "${trip?.currency || 'TWD'}"。`;
+
+        const payload = {
+          contents: [{
+            role: 'user',
+            parts: [
+              { text: prompt },
+              { inlineData: { mimeType: 'image/jpeg', data: base64Data } }
+            ]
+          }],
+          generationConfig: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: 'OBJECT',
+              properties: {
+                title: { type: 'STRING' },
+                amount: { type: 'NUMBER' },
+                currency: { type: 'STRING' },
+              },
+              propertyOrdering: ['title', 'amount', 'currency'],
+            },
+          },
+        };
+
+        const response = await fetch(apiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const result = await response.json();
+        const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!text) throw new Error('無法取得辨識結果');
+        const data = JSON.parse(text);
+
+        if (titleInput && data.title) titleInput.value = data.title;
+        if (amountInput && data.amount > 0) amountInput.value = Math.round(Number(data.amount));
+        if (currencySelect && data.currency) {
+          const code = String(data.currency).toUpperCase();
+          const hasOption = Array.from(currencySelect.options).some(o => o.value === code);
+          if (hasOption) currencySelect.value = code;
+        }
+
+        setStatus('辨識完成！已自動填入下方欄位，請確認無誤後再按「記帳」。');
+        showToast('收據辨識完成，請確認欄位內容');
+      } catch (err) {
+        setStatus('辨識失敗，請確認收據清晰或稍後再試（仍可手動輸入）。', true);
+      } finally {
+        input.value = '';
       }
     }
 
