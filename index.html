@@ -2423,10 +2423,12 @@ ${trip.isSharedReadOnly ? `
 <button onclick="openPublicShareModal('${trip.id}')" class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-sm text-xs font-medium inline-flex items-center gap-1.5 transition">
                   <i data-lucide="share-2" class="w-3.5 h-3.5"></i> 分享
                 </button>
-                <button onclick="exportTripPDF()" class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-sm text-xs font-medium inline-flex items-center gap-1.5 transition">
+               <button onclick="exportTripPDF()" class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-sm text-xs font-medium inline-flex items-center gap-1.5 transition">
                   <i data-lucide="file-text" class="w-3.5 h-3.5"></i> 匯出 PDF
                 </button>
-                <button onclick="toggleFieldMode()" class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-sm text-xs font-medium inline-flex items-center gap-1.5 transition">
+                <button onclick="openAISchedulerModal('trip')" class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-sm text-xs font-medium inline-flex items-center gap-1.5 transition">
+                  <i data-lucide="wand-2" class="w-3.5 h-3.5"></i> AI 整段排程
+                </button>                <button onclick="toggleFieldMode()" class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-sm text-xs font-medium inline-flex items-center gap-1.5 transition">
                   <i data-lucide="eye" class="w-3.5 h-3.5"></i> ${state.fieldMode ? '編輯模式' : '現場模式'}
                 </button>
               </div>
@@ -2488,6 +2490,9 @@ ${trip.isSharedReadOnly ? `
               <div class="edit-only flex items-center gap-2.5 shrink-0">
                 <button onclick="focusQuickExpense()" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white border border-line text-sm font-medium text-ink hover:bg-[#F3EFE9] transition">
                   <i data-lucide="receipt" class="w-4 h-4 text-muted"></i> 記錄當日消費
+                </button>
+                <button onclick="openAISchedulerModal('day')" class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white border border-accent/40 text-accent text-sm font-medium hover:bg-accentSoft/60 transition">
+                  <i data-lucide="wand-2" class="w-4 h-4"></i> AI 排程
                 </button>
                 <button onclick="openItemModal()" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-accent text-white text-sm font-medium hover:opacity-95 transition">
                   <i data-lucide="plus" class="w-4 h-4"></i> 新增行程
@@ -3191,7 +3196,488 @@ endTime: (fd.get('endTime') || '').trim(),
     }
 
     // 當日獨立消費紀錄操作
-    function focusQuickExpense() {
+/* =========================================================================
+       AI 協作排程（指定單日 / 整段多日、Maps 網址補查、口語備註評估）
+       ========================================================================= */
+    const AI_TRANSPORT_MODES = [
+      { id: 'auto', label: 'AI 決定' },
+      { id: 'transit', label: '大眾運輸' },
+      { id: 'drive', label: '開車' },
+      { id: 'walk', label: '步行' },
+      { id: 'bike', label: '腳踏車' },
+    ];
+
+    let aiSchedulerState = {
+      scope: 'day',          // 'day' | 'trip' | 'optimize'
+      optimizeScope: 'day',  // 'day' | 'trip'
+      transportMode: 'auto', // 'auto' | 'transit' | 'drive' | 'walk' | 'bike'
+      mergeMode: 'append',   // 'append' | 'replace'
+      drafts: [],
+      result: null,
+      optDiagnosis: null,    // 第一階段：診斷與建議
+      optResult: null,       // 第二階段：自動優化後排程與補位建議
+    };
+     
+    function openAISchedulerModal(scope = 'day') {
+      const trip = getActiveTrip();
+      if (!trip) return;
+      const dates = ensureTripDays(trip);
+      aiSchedulerState = {
+        scope,
+        mergeMode: 'append',
+        drafts: [
+          { id: uid('ai'), title: '', category: 'sight', mapUrl: '', note: '' },
+          { id: uid('ai'), title: '', category: 'food', mapUrl: '', note: '' },
+        ],
+        result: null,optimizeTargetDay: state.activeDay,
+      optDiagnosis: null,
+      optResult: null,
+      };
+      renderAISchedulerModal(trip, dates);
+    }
+
+    function renderAISchedulerModal(trip, dates) {
+      const dayIdx = Math.max(0, dates.indexOf(state.activeDay));
+      const { scope, mergeMode, drafts, result } = aiSchedulerState;
+
+      const modeBody = scope === 'optimize' ? `
+        <div class="p-3.5 rounded-2xl bg-[#FAF8F5] border border-line space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-semibold text-ink">要分析哪一段既有排程？</span>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button type="button" onclick="aiSchedulerState.optimizeScope='day'; renderAISchedulerModal(getActiveTrip(), ensureTripDays(getActiveTrip()));" class="px-3 py-1 rounded-lg text-xs border ${aiSchedulerState.optimizeScope==='day'?'border-accent bg-accentSoft text-accent font-semibold':'border-line bg-white'}">指定某天</button>
+              ${aiSchedulerState.optimizeScope === 'day' ? `
+                <select onchange="aiSchedulerState.optimizeTargetDay=this.value; renderAISchedulerModal(getActiveTrip(), ensureTripDays(getActiveTrip()));" class="px-2.5 py-1 rounded-lg border border-accent/50 bg-white text-xs text-ink font-medium">
+                  ${dates.map((d, i) => `<option value="${d}" ${(aiSchedulerState.optimizeTargetDay || state.activeDay) === d ? 'selected' : ''}>Day ${i + 1} · ${d}（${getWeekday(d)}）</option>`).join('')}
+                </select>
+              ` : ''}
+              <button type="button" onclick="aiSchedulerState.optimizeScope='trip'; renderAISchedulerModal(getActiveTrip(), ensureTripDays(getActiveTrip()));" class="px-3 py-1 rounded-lg text-xs border ${aiSchedulerState.optimizeScope==='trip'?'border-accent bg-accentSoft text-accent font-semibold':'border-line bg-white'}">整段旅程</button>
+            </div>
+          </div>
+          <div class="text-[11px] text-muted">
+            目前優化目標：${aiSchedulerState.optimizeScope === 'trip'
+              ? `<strong class="text-accent">整段旅程（${dates[0]} ~ ${dates[dates.length - 1]}，共 ${dates.length} 天）</strong>`
+              : `<strong class="text-accent">Day ${Math.max(1, dates.indexOf(aiSchedulerState.optimizeTargetDay || state.activeDay) + 1)} · ${escapeHtml(aiSchedulerState.optimizeTargetDay || state.activeDay)}</strong>`
+            }
+          </div>
+          <button type="button" onclick="runAIOptimizeAnalyze()" class="w-full py-2 rounded-xl bg-white border border-accent/50 text-accent text-xs font-semibold hover:bg-accentSoft/50 transition">
+            1. 分析現有排程並給出建議
+          </button>
+          ${aiSchedulerState.optDiagnosis ? `
+            <div class="p-3 rounded-xl bg-white border border-line space-y-2 text-xs">
+              <div class="font-bold text-ink">AI 診斷與建議</div>
+              <p class="text-ink leading-relaxed">${escapeHtml(aiSchedulerState.optDiagnosis.summary || '')}</p>
+              ${Array.isArray(aiSchedulerState.optDiagnosis.suggestions) ? `
+                <ul class="list-disc pl-4 text-muted space-y-1">
+                  ${aiSchedulerState.optDiagnosis.suggestions.map(s => `<li>${escapeHtml(s)}</li>`).join('')}
+                </ul>
+              ` : ''}
+              <button type="button" onclick="runAIOptimizeApplyDraft()" class="w-full py-2 rounded-xl bg-accent text-white font-semibold hover:opacity-95 transition">
+                2. 讓 AI 自動優化排程
+              </button>
+            </div>
+          ` : ''}
+          ${aiSchedulerState.optResult ? `
+            <div class="p-3 rounded-xl bg-white border border-accent/40 space-y-2 text-xs">
+              <div class="font-bold text-accent">優化後草案與補位時段建議</div>
+              ${Array.isArray(aiSchedulerState.optResult.addSlots) && aiSchedulerState.optResult.addSlots.length ? `
+                <div class="p-2 rounded-lg bg-accentSoft/50 text-ink">
+                  <strong>建議可新增行程的時段：</strong>${escapeHtml(aiSchedulerState.optResult.addSlots.join('、'))}
+                </div>
+              ` : ''}
+              <div class="max-h-44 overflow-y-auto space-y-1.5">
+                ${(aiSchedulerState.optResult.schedule || []).map(row => `
+                  <div class="p-2 rounded-lg bg-[#FAF8F5] border border-line/70">
+                    <div class="font-mono font-bold text-accent">${escapeHtml(row.date || state.activeDay)} ${escapeHtml(row.time || '')}${row.endTime ? `-${escapeHtml(row.endTime)}` : ''} · <span class="text-ink">${escapeHtml(row.title)}</span></div>
+                    ${row.transportDetail ? `<div class="text-[11px] text-muted mt-0.5">交通（${escapeHtml(row.transportKind || '')}）：${escapeHtml(row.transportDetail)}</div>` : ''}
+                  </div>
+                `).join('')}
+              </div>
+              <button type="button" onclick="applyAIOptimizedSchedule()" class="w-full py-2 rounded-xl bg-ink text-white font-semibold hover:opacity-95 transition">
+                套用優化後排程
+              </button>
+            </div>
+          ` : ''}
+        </div>
+      ` : `
+        <div class="space-y-2.5" id="ai-draft-list">
+          ${drafts.map((d, i) => `
+            <div class="p-3 rounded-2xl bg-[#FAF8F5] border border-line space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-semibold text-accent">候選點 #${i + 1}</span>
+                <div class="flex items-center gap-2">
+                  <select onchange="updateAIDraft('${d.id}','category',this.value)" class="px-2 py-1 rounded-lg border border-line bg-white text-xs">
+                    ${Object.entries(ITEM_CATEGORIES).map(([k, v]) => `<option value="${k}" ${d.category===k?'selected':''}>${v.label}</option>`).join('')}
+                  </select>
+                  ${drafts.length > 1 ? `<button type="button" onclick="removeAIDraft('${d.id}')" class="text-xs text-muted hover:text-red-600">移除</button>` : ''}
+                </div>
+              </div>
+              <input value="${escapeHtml(d.title)}" oninput="updateAIDraft('${d.id}','title',this.value)" placeholder="景點或餐廳名稱（必填）" class="w-full px-3 py-1.5 rounded-xl bg-white border border-line text-xs" />
+              <input value="${escapeHtml(d.mapUrl)}" oninput="updateAIDraft('${d.id}','mapUrl',this.value)" placeholder="Google Maps 網址（選填，留空則由 AI 推論/補查）" class="w-full px-3 py-1.5 rounded-xl bg-white border border-line text-xs font-mono" />
+              <input value="${escapeHtml(d.note)}" oninput="updateAIDraft('${d.id}','note',this.value)" placeholder="口語化備註：例如「預計待 2 小時」「一定要排早上」「跟前一個順路」" class="w-full px-3 py-1.5 rounded-xl bg-white border border-line text-xs" />
+            </div>
+          `).join('')}
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <button type="button" onclick="addAIDraft()" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-line text-xs font-medium text-ink hover:bg-[#F3EFE9]">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i> 新增候選點
+          </button>
+          <div class="flex items-center gap-2 text-xs text-muted">
+            <span>套用方式：</span>
+            <button type="button" onclick="aiSchedulerState.mergeMode='append'; renderAISchedulerModal(getActiveTrip(), ensureTripDays(getActiveTrip()));" class="px-2.5 py-1 rounded-lg border ${mergeMode==='append'?'border-accent bg-accentSoft text-accent font-semibold':'border-line'}">併入既有</button>
+            <button type="button" onclick="aiSchedulerState.mergeMode='replace'; renderAISchedulerModal(getActiveTrip(), ensureTripDays(getActiveTrip()));" class="px-2.5 py-1 rounded-lg border ${mergeMode==='replace'?'border-accent bg-accentSoft text-accent font-semibold':'border-line'}">覆蓋重排</button>
+          </div>
+        </div>
+
+        ${result ? `
+          <div class="p-3.5 rounded-2xl border border-accent/30 bg-[#FCFBF9] space-y-3">
+            <div class="text-xs font-bold text-accent">AI 評估與建議</div>
+            <p class="text-xs text-ink leading-relaxed">${escapeHtml(result.evaluation || '')}</p>
+            ${Array.isArray(result.suggestions) && result.suggestions.length ? `
+              <ul class="list-disc pl-4 text-xs text-muted space-y-1">
+                ${result.suggestions.map(s => `<li>${escapeHtml(s)}</li>`).join('')}
+              </ul>
+            ` : ''}
+            <div class="text-xs font-semibold text-ink pt-1">建議排程（${(result.schedule || []).length} 筆）</div>
+            <div class="max-h-48 overflow-y-auto space-y-1.5">
+              ${(result.schedule || []).map(row => `
+                <div class="p-2 rounded-xl bg-white border border-line text-xs flex items-start justify-between gap-2">
+                  <div>
+                    <span class="font-mono font-bold text-accent">${escapeHtml(row.date || state.activeDay)} ${escapeHtml(row.time || '')}${row.endTime ? `-${escapeHtml(row.endTime)}` : ''}</span>
+                    <span class="font-semibold text-ink ml-1">${escapeHtml(row.title)}</span>
+                    ${row.location ? `<span class="text-muted"> · ${escapeHtml(row.location)}</span>` : ''}
+                    ${row.note ? `<div class="text-[11px] text-muted mt-0.5">${escapeHtml(row.note)}</div>` : ''}
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+            <button type="button" onclick="applyAIScheduleResult()" class="w-full py-2.5 rounded-xl bg-ink text-white text-xs font-semibold hover:opacity-95 transition">
+              確認套用到行程
+            </button>
+          </div>
+        ` : ''}
+      `;
+
+      openModal('AI 協作排定行程', `
+        <div class="space-y-4 text-sm">
+          <div class="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[#F3EFE9]">
+            <button type="button" onclick="switchAIScope('day')" class="py-2 rounded-xl text-xs font-medium transition ${
+              scope === 'day' ? 'bg-white text-ink shadow-sm' : 'text-muted hover:text-ink'
+            }">指定某天（Day ${dayIdx + 1}）</button>
+            <button type="button" onclick="switchAIScope('trip')" class="py-2 rounded-xl text-xs font-medium transition ${
+              scope === 'trip' ? 'bg-white text-ink shadow-sm' : 'text-muted hover:text-ink'
+            }">整段（${dates.length} 天）</button>
+            <button type="button" onclick="switchAIScope('optimize')" class="py-2 rounded-xl text-xs font-medium transition ${
+              scope === 'optimize' ? 'bg-white text-ink shadow-sm' : 'text-muted hover:text-ink'
+            }">優化現有排程</button>
+          </div>
+
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between text-xs text-muted">
+              <span>預計交通方式</span>
+              ${result ? `<span class="text-accent font-medium">切換後可立即重排</span>` : ''}
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              ${AI_TRANSPORT_MODES.map(m => `
+                <button type="button" onclick="switchAITransport('${m.id}')" class="px-3 py-1.5 rounded-xl text-xs font-medium border transition ${aiSchedulerState.transportMode === m.id ? 'bg-accent text-white border-accent' : 'bg-white text-ink border-line hover:bg-[#F3EFE9]'}">${m.label}</button>
+              `).join('')}
+            </div>
+          </div>
+
+          ${modeBody}
+
+          <div id="ai-sched-status" class="hidden text-xs px-3 py-2 rounded-xl bg-accentSoft text-accent"></div>
+
+          <div class="flex justify-end gap-2 pt-2 border-t border-line">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-xl border border-line text-xs text-muted">關閉</button>
+            <button type="button" onclick="runAIScheduler()" class="px-5 py-2 rounded-xl bg-accent text-white text-xs font-semibold hover:opacity-95 inline-flex items-center gap-1.5">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> 請 AI 排程與評估
+            </button>
+          </div>
+        </div>
+      `);
+    }
+
+    function switchAIScope(scope) {
+      aiSchedulerState.scope = scope;
+      const trip = getActiveTrip();
+      if (trip) renderAISchedulerModal(trip, ensureTripDays(trip));
+    }
+    function addAIDraft() {
+      aiSchedulerState.drafts.push({ id: uid('ai'), title: '', category: 'sight', mapUrl: '', note: '' });
+      const trip = getActiveTrip();
+      if (trip) renderAISchedulerModal(trip, ensureTripDays(trip));
+    }
+    function removeAIDraft(id) {
+      if (aiSchedulerState.drafts.length <= 1) return;
+      aiSchedulerState.drafts = aiSchedulerState.drafts.filter(d => d.id !== id);
+      const trip = getActiveTrip();
+      if (trip) renderAISchedulerModal(trip, ensureTripDays(trip));
+    }
+    function updateAIDraft(id, field, value) {
+      const target = aiSchedulerState.drafts.find(d => d.id === id);
+      if (target) target[field] = value;
+    }
+
+    function switchAITransport(mode) {
+      aiSchedulerState.transportMode = mode;
+      const trip = getActiveTrip();
+      if (!trip) return;
+      const dates = ensureTripDays(trip);
+      renderAISchedulerModal(trip, dates);
+      if (aiSchedulerState.scope === 'optimize' && aiSchedulerState.optResult) {
+        runAIOptimizeApplyDraft();
+      } else if (aiSchedulerState.result) {
+        runAIScheduler();
+      }
+    }
+
+    async function runAIOptimizeAnalyze() {
+      const trip = getActiveTrip();
+      if (!trip) return;
+      const dates = ensureTripDays(trip);
+      const targetDay = aiSchedulerState.optimizeTargetDay || state.activeDay;
+      const targets = aiSchedulerState.optimizeScope === 'day' ? [targetDay] : dates;
+      const currentSchedule = targets.map(d => ({
+        date: d,
+        theme: trip.days[d]?.theme || '',
+        items: (trip.days[d]?.items || []).map(i => ({
+          time: i.time, endTime: i.endTime || '', category: i.category,
+          title: i.title, location: i.location || '', note: i.note || '',
+        })),
+      }));
+
+      const statusEl = document.getElementById('ai-sched-status');
+      if (statusEl) {
+        statusEl.classList.remove('hidden');
+        statusEl.textContent = 'AI 正在診斷現有排程動線與交通方式...';
+      }
+
+     const apiUrl = 'https://tabinote-gemini-proxy.decembertree1.workers.dev';
+      const prompt = `你是旅遊規劃顧問。目的地：${trip.destination}，偏好交通：${aiSchedulerState.transportMode}。
+請分析以下既有排程（不論人工或 AI 排定），找出動線、時間、交通轉乘或體力問題，嚴格回傳 JSON：
+${JSON.stringify(currentSchedule)}`;
+
+      try {
+        const res = await fetch(apiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: prompt }] }],
+            generationConfig: {
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: 'OBJECT',
+                properties: {
+                  summary: { type: 'STRING' },
+                  suggestions: { type: 'ARRAY', items: { type: 'STRING' } },
+                },
+                propertyOrdering: ['summary', 'suggestions'],
+              },
+            },
+          }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`); const json = await res.json(); const text = json?.candidates?.[0]?.content?.parts?.[0]?.text; aiSchedulerState.optDiagnosis = JSON.parse(text); aiSchedulerState.optResult = null; renderAISchedulerModal(trip, dates); showToast('已完成現有排程診斷'); } catch (err) { if (statusEl) statusEl.textContent = '診斷失敗，請確認 API 金鑰或網路。'; } }  async function runAIOptimizeApplyDraft() { const trip = getActiveTrip(); if (!trip) return; const dates = ensureTripDays(trip); const targetDay = aiSchedulerState.optimizeTargetDay || state.activeDay;
+    const targets = aiSchedulerState.optimizeScope === 'day' ? [targetDay] : dates;const currentSchedule = targets.map(d => ({ date: d, theme: trip.days[d]?.theme || '', items: trip.days[d]?.items || [], }));  const statusEl = document.getElementById('ai-sched-status'); if (statusEl) { statusEl.classList.remove('hidden'); statusEl.textContent = 'AI 正在依交通方式自動重排並評估可補位時段...'; }   const apiUrl = 'https://tabinote-gemini-proxy.decembertree1.workers.dev';     const prompt = `你是旅遊排程優化 AI。目的地：${trip.destination}，交通方式：${aiSchedulerState.transportMode}（若為 auto 請自行選最順暢者）。
+請針對既有排程做自動化調整，並列出可新增行程的空檔時段（addSlots）。
+大眾運輸請在 transportKind 標明「公車/捷運/火車/高鐵/轉乘」，transportDetail 寫出站點、班次、轉乘站；開車請寫建議路邊車格或停車場名稱與預估停車費。
+既有排程：${JSON.stringify(currentSchedule)}
+診斷參考：${JSON.stringify(aiSchedulerState.optDiagnosis || {})}`;  try { const res = await fetch(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json', responseSchema: { type: 'OBJECT', properties: { addSlots: { type: 'ARRAY', items: { type: 'STRING' } }, schedule: { type: 'ARRAY', items: { type: 'OBJECT', properties: { date: { type: 'STRING' }, time: { type: 'STRING' }, endTime: { type: 'STRING' }, category: { type: 'STRING' }, title: { type: 'STRING' }, location: { type: 'STRING' }, hours: { type: 'STRING' }, mapUrl: { type: 'STRING' }, transportKind: { type: 'STRING' }, transportDetail: { type: 'STRING' }, note: { type: 'STRING' }, }, propertyOrdering: ['date', 'time', 'endTime', 'category', 'title', 'location', 'hours', 'mapUrl', 'transportKind', 'transportDetail', 'note'], }, }, }, propertyOrdering: ['addSlots', 'schedule'], }, }, }), }); if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+        aiSchedulerState.optResult = JSON.parse(text);
+        renderAISchedulerModal(trip, dates);
+        showToast('已產生優化草案與補位建議');
+      } catch (err) {
+        if (statusEl) statusEl.textContent = '自動優化失敗，請稍後再試。';
+      }
+    }
+
+    function applyAIOptimizedSchedule() {
+      const trip = getActiveTrip();
+      const opt = aiSchedulerState.optResult;
+      if (!trip || !opt || !Array.isArray(opt.schedule)) return;
+      const dates = ensureTripDays(trip);
+      const targetDay = aiSchedulerState.optimizeTargetDay || state.activeDay;
+    const targets = aiSchedulerState.optimizeScope === 'day' ? [targetDay] : dates;
+      const validCats = Object.keys(ITEM_CATEGORIES);
+
+      targets.forEach(d => {
+        if (!trip.days[d]) trip.days[d] = { theme: '', items: [], expenses: [] };
+        trip.days[d].items = [];
+      });
+
+      opt.schedule.forEach((row) => {
+       const fallbackDay = aiSchedulerState.optimizeScope === 'day' ? targetDay : state.activeDay;
+      const d = dates.includes(row.date) ? row.date : fallbackDay;
+        const safeUrl = (row.mapUrl && /^https?:\/\//i.test(row.mapUrl))
+          ? row.mapUrl
+          : `https://maps.google.com/?q=${encodeURIComponent(`${trip.destination} ${row.location || row.title || ''}`)}`;
+        const mergedNote = [
+          row.transportKind ? `[${row.transportKind}] ${row.transportDetail || ''}` : (row.transportDetail || ''),
+          row.note || '',
+        ].filter(Boolean).join('｜');
+        trip.days[d].items.push({
+          id: uid('it'),
+          time: (row.time || '10:00').trim(),
+          endTime: (row.endTime || '').trim(),
+          category: validCats.includes(row.category) ? row.category : 'sight',
+          title: (row.title || '未命名行程').trim(),
+          location: (row.location || '').trim(),
+          hours: (row.hours || '').trim(),
+          cost: 0,
+          costCurrency: trip.currency,
+          expenseScope: 'shared',
+          splitCount: 1,
+          ownerUid: window.__currentUser?.uid || null,
+          note: mergedNote,
+          mapUrl: safeUrl,
+          status: 'planned',
+          highlight: null,
+        });
+      });
+logTripChange(trip, `AI 優化既有排程（${opt.schedule.length} 筆）`);
+      saveData();
+      closeModal();
+      render();
+      showToast('已套用 AI 優化排程');
+    }
+async function runAIScheduler() {
+      const trip = getActiveTrip();
+      if (!trip) return;
+      const dates = ensureTripDays(trip);
+      const validDrafts = aiSchedulerState.drafts.filter(d => (d.title || '').trim());
+      if (!validDrafts.length) {
+        showToast('請至少填寫一個候選景點名稱');
+        return;
+      }
+
+      const statusEl = document.getElementById('ai-sched-status');
+      if (statusEl) {
+        statusEl.classList.remove('hidden');
+        statusEl.textContent = 'AI 正在評估動線、時段備註並補查地點資訊...';
+      }
+
+      const targetDates = aiSchedulerState.scope === 'day' ? [state.activeDay] : dates;
+      const existingSummary = targetDates.map(d => ({
+        date: d,
+        theme: trip.days[d]?.theme || '',
+        items: (trip.days[d]?.items || []).map(i => ({ time: i.time, endTime: i.endTime || '', title: i.title, location: i.location || '' })),
+      }));
+
+      const apiUrl = 'https://tabinote-gemini-proxy.decembertree1.workers.dev';
+
+      const prompt = `你是旅遊規劃協作 AI。旅程目的地：${trip.destination}，模式：${aiSchedulerState.scope === 'day' ? '指定單日' : '整段多日'}，可排日期：${JSON.stringify(targetDates)}。
+既有行程參考：${JSON.stringify(existingSummary)}。
+預計交通方式：${aiSchedulerState.transportMode}（若為 auto 由 AI 自行決定）。大眾運輸請在 note 中標明公車/捷運/火車/高鐵與起迄站、班次、轉乘站；開車請寫路邊車格或停車場名稱與預估停車費。使用者候選清單：${JSON.stringify(validDrafts)}。
+
+請完成：
+1. 若某候選點未提供 mapUrl，請依目的地推論正確地點/區域，並產生 Google Maps 搜尋連結 https://maps.google.com/?q=...；若有提供 mapUrl 則保留。
+2. 根據口語化備註推算合理 time 與 endTime（若備註指定時段/停留時間請優先遵守）。
+3. 在 evaluation 評估體力、動線、時段衝突與備註可行性；在 suggestions 給出具體調整建議。
+4. 嚴格回傳 JSON。`;
+
+      try {
+        const res = await fetch(apiUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: prompt }] }],
+            generationConfig: {
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: 'OBJECT',
+                properties: {
+                  evaluation: { type: 'STRING' },
+                  suggestions: { type: 'ARRAY', items: { type: 'STRING' } },
+                  schedule: {
+                    type: 'ARRAY',
+                    items: {
+                      type: 'OBJECT',
+                      properties: {
+                        date: { type: 'STRING' },
+                        time: { type: 'STRING' },
+                        endTime: { type: 'STRING' },
+                        category: { type: 'STRING' },
+                        title: { type: 'STRING' },
+                        location: { type: 'STRING' },
+                        hours: { type: 'STRING' },
+                        mapUrl: { type: 'STRING' },
+                        note: { type: 'STRING' },
+                      },
+                      propertyOrdering: ['date', 'time', 'endTime', 'category', 'title', 'location', 'hours', 'mapUrl', 'note'],
+                    },
+                  },
+                },
+                propertyOrdering: ['evaluation', 'suggestions', 'schedule'],
+              },
+            },
+          }),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+        aiSchedulerState.result = JSON.parse(text);
+        renderAISchedulerModal(trip, dates);
+        showToast('AI 排程建議已產生');
+      } catch (err) {
+        if (statusEl) statusEl.textContent = 'AI 排程呼叫失敗，請確認 API 設定或網路後再試。';
+      }
+    }
+
+    function applyAIScheduleResult() {
+      const trip = getActiveTrip();
+      const res = aiSchedulerState.result;
+      if (!trip || !res || !Array.isArray(res.schedule)) return;
+      const dates = ensureTripDays(trip);
+      const validCats = Object.keys(ITEM_CATEGORIES);
+
+      if (aiSchedulerState.mergeMode === 'replace') {
+        const targets = aiSchedulerState.scope === 'day' ? [state.activeDay] : dates;
+        targets.forEach(d => {
+          if (!trip.days[d]) trip.days[d] = { theme: '', items: [], expenses: [] };
+          trip.days[d].items = [];
+        });
+      }
+
+      res.schedule.forEach(row => {
+        const d = dates.includes(row.date) ? row.date : state.activeDay;
+        if (!trip.days[d]) trip.days[d] = { theme: '', items: [], expenses: [] };
+        const safeUrl = (row.mapUrl && /^https?:\/\//i.test(row.mapUrl))
+          ? row.mapUrl
+          : `https://maps.google.com/?q=${encodeURIComponent(`${trip.destination} ${row.location || row.title || ''}`)}`;
+        trip.days[d].items.push({
+          id: uid('it'),
+          time: (row.time || '10:00').trim(),
+          endTime: (row.endTime || '').trim(),
+          category: validCats.includes(row.category) ? row.category : 'sight',
+          title: (row.title || '未命名行程').trim(),
+          location: (row.location || '').trim(),
+          hours: (row.hours || '').trim(),
+          cost: 0,
+          costCurrency: trip.currency,
+          expenseScope: 'shared',
+          splitCount: 1,
+          ownerUid: window.__currentUser?.uid || null,
+          note: (row.note || '').trim(),
+          mapUrl: safeUrl,
+          status: 'planned',
+          highlight: null,
+        });
+      });
+
+      Object.keys(trip.days).forEach(d => {
+        (trip.days[d]?.items || []).sort((a, b) => String(a.time || '').localeCompare(String(b.time || '')));
+      });
+
+      logTripChange(trip, `透過 AI 協作排程更新 ${res.schedule.length} 筆行程`);
+      saveData();
+      closeModal();
+      render();
+      showToast(`已套用 ${res.schedule.length} 筆 AI 排程`);
+    }    
+function focusQuickExpense() {
       const el = document.getElementById('quick-exp-title');
       if (el) {
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -3240,8 +3726,7 @@ endTime: (fd.get('endTime') || '').trim(),
           reader.readAsDataURL(file);
         });
 
-        const apiKey = "";
-        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+        const apiUrl = 'https://tabinote-gemini-proxy.decembertree1.workers.dev';
         const trip = getActiveTrip();
         const prompt = `請分析這張收據或發票圖片，並嚴格回傳 JSON 格式：
 - "title": 將店家名稱與主要消費品項翻譯成簡短的繁體中文（例如："7-11 超商宵夜"、"松本清藥妝"、"拉麵"），字數控制在 15 字內。
