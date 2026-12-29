@@ -817,9 +817,9 @@
     }
 
     let worldMapInstance = null;
-    const STORAGE_KEY = 'tabinote_data_v1';
+    
 
-    function loadData() {
+    const STORAGE_KEY = 'tabinote_data_v1';function loadData() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
@@ -3478,21 +3478,93 @@ ${JSON.stringify(currentSchedule)}`;
             },
           }),
         });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`); const json = await res.json(); const text = json?.candidates?.[0]?.content?.parts?.[0]?.text; aiSchedulerState.optDiagnosis = JSON.parse(text); aiSchedulerState.optResult = null; renderAISchedulerModal(trip, dates); showToast('已完成現有排程診斷'); } catch (err) { if (statusEl) statusEl.textContent = '診斷失敗，請確認 API 金鑰或網路。'; } }  async function runAIOptimizeApplyDraft() { const trip = getActiveTrip(); if (!trip) return; const dates = ensureTripDays(trip); const targetDay = aiSchedulerState.optimizeTargetDay || state.activeDay;
-    const targets = aiSchedulerState.optimizeScope === 'day' ? [targetDay] : dates;const currentSchedule = targets.map(d => ({ date: d, theme: trip.days[d]?.theme || '', items: trip.days[d]?.items || [], }));  const statusEl = document.getElementById('ai-sched-status'); if (statusEl) { statusEl.classList.remove('hidden'); statusEl.textContent = 'AI 正在依交通方式自動重排並評估可補位時段...'; }   const apiUrl = 'https://tabinote-gemini-proxy.decembertree1.workers.dev';     const prompt = `你是旅遊排程優化 AI。目的地：${trip.destination}，交通方式：${aiSchedulerState.transportMode}（若為 auto 請自行選最順暢者）。
+        if (!res.ok) throw new Error(`HTTP ${res.status}`); const json = await res.json(); const text = json?.candidates?.[0]?.content?.parts?.[0]?.text; aiSchedulerState.optDiagnosis = JSON.parse(text); aiSchedulerState.optResult = null; renderAISchedulerModal(trip, dates); showToast('已完成現有排程診斷'); } catch (err) { if (statusEl) statusEl.textContent = '診斷失敗，請確認 API 金鑰或網路。'; } }  async function runAIOptimizeApplyDraft() {
+  const trip = getActiveTrip();
+  if (!trip) return;
+  const dates = ensureTripDays(trip);
+  const targetDay = aiSchedulerState.optimizeTargetDay || state.activeDay;
+  const targets = aiSchedulerState.optimizeScope === 'day' ? [targetDay] : dates;
+  const currentSchedule = targets.map(d => ({
+    date: d,
+    theme: trip.days[d]?.theme || '',
+    items: trip.days[d]?.items || [],
+  }));
+
+  const statusEl = document.getElementById('ai-sched-status');
+  if (statusEl) {
+    statusEl.classList.remove('hidden');
+    statusEl.textContent = 'AI 正在依交通方式自動重排並評估可補位時段...';
+  }
+
+  const apiUrl = 'https://tabinote-gemini-proxy.decembertree1.workers.dev';
+  const prompt = `你是旅遊排程優化 AI。目的地：${trip.destination}，交通方式：${aiSchedulerState.transportMode}（若為 auto 請自行選最順暢者）。
 請針對既有排程做自動化調整，並列出可新增行程的空檔時段（addSlots）。
 大眾運輸請在 transportKind 標明「公車/捷運/火車/高鐵/轉乘」，transportDetail 寫出站點、班次、轉乘站；開車請寫建議路邊車格或停車場名稱與預估停車費。
 既有排程：${JSON.stringify(currentSchedule)}
-診斷參考：${JSON.stringify(aiSchedulerState.optDiagnosis || {})}`;  try { const res = await fetch(apiUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json', responseSchema: { type: 'OBJECT', properties: { addSlots: { type: 'ARRAY', items: { type: 'STRING' } }, schedule: { type: 'ARRAY', items: { type: 'OBJECT', properties: { date: { type: 'STRING' }, time: { type: 'STRING' }, endTime: { type: 'STRING' }, category: { type: 'STRING' }, title: { type: 'STRING' }, location: { type: 'STRING' }, hours: { type: 'STRING' }, mapUrl: { type: 'STRING' }, transportKind: { type: 'STRING' }, transportDetail: { type: 'STRING' }, note: { type: 'STRING' }, }, propertyOrdering: ['date', 'time', 'endTime', 'category', 'title', 'location', 'hours', 'mapUrl', 'transportKind', 'transportDetail', 'note'], }, }, }, propertyOrdering: ['addSlots', 'schedule'], }, }, }), }); if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = await res.json();
-        const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
-        aiSchedulerState.optResult = JSON.parse(text);
-        renderAISchedulerModal(trip, dates);
-        showToast('已產生優化草案與補位建議');
-      } catch (err) {
-        if (statusEl) statusEl.textContent = '自動優化失敗，請稍後再試。';
+診斷參考：${JSON.stringify(aiSchedulerState.optDiagnosis || {})}`;
+
+  const requestBody = JSON.stringify({
+    contents: [{ role: 'user', parts: [{ text: prompt }] }],
+    generationConfig: {
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: 'OBJECT',
+        properties: {
+          addSlots: { type: 'ARRAY', items: { type: 'STRING' } },
+          schedule: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              properties: {
+                date: { type: 'STRING' },
+                time: { type: 'STRING' },
+                endTime: { type: 'STRING' },
+                category: { type: 'STRING' },
+                title: { type: 'STRING' },
+                location: { type: 'STRING' },
+                hours: { type: 'STRING' },
+                mapUrl: { type: 'STRING' },
+                transportKind: { type: 'STRING' },
+                transportDetail: { type: 'STRING' },
+                note: { type: 'STRING' },
+              },
+              propertyOrdering: ['date', 'time', 'endTime', 'category', 'title', 'location', 'hours', 'mapUrl', 'transportKind', 'transportDetail', 'note'],
+            },
+          },
+        },
+        propertyOrdering: ['addSlots', 'schedule'],
+      },
+    },
+  });
+
+  try {
+    let res = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      res = await fetch(apiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: requestBody,
+      });
+      if (res.ok) break;
+      if ((res.status === 503 || res.status === 429) && attempt === 0) {
+        if (statusEl) statusEl.textContent = `伺服器忙碌（${res.status}），2 秒後自動重試...`;
+        await new Promise(r => setTimeout(r, 2000));
+        continue;
       }
+      throw new Error(`HTTP ${res.status}`);
     }
+
+    const json = await res.json();
+    const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!text) throw new Error('模型未回傳內容');
+    aiSchedulerState.optResult = JSON.parse(text);
+    renderAISchedulerModal(trip, dates);
+    showToast('已產生優化草案與補位建議');
+  } catch (err) {
+    const detail = err?.message || '未知錯誤';
+    if (statusEl) statusEl.textContent = `自動優化失敗（${detail}），請稍後再試。`;
+  }
+}
 
     function applyAIOptimizedSchedule() {
       const trip = getActiveTrip();
