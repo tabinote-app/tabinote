@@ -817,9 +817,9 @@
     }
 
     let worldMapInstance = null;
-    
+    const STORAGE_KEY = 'tabinote_data_v1';
 
-    const STORAGE_KEY = 'tabinote_data_v1';function loadData() {
+function loadData() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
@@ -3459,26 +3459,49 @@ endTime: (fd.get('endTime') || '').trim(),
 請分析以下既有排程（不論人工或 AI 排定），找出動線、時間、交通轉乘或體力問題，嚴格回傳 JSON：
 ${JSON.stringify(currentSchedule)}`;
 
-      try {
-        const res = await fetch(apiUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ role: 'user', parts: [{ text: prompt }] }],
-            generationConfig: {
-              responseMimeType: 'application/json',
-              responseSchema: {
-                type: 'OBJECT',
-                properties: {
-                  summary: { type: 'STRING' },
-                  suggestions: { type: 'ARRAY', items: { type: 'STRING' } },
-                },
-                propertyOrdering: ['summary', 'suggestions'],
-              },
+      const requestBody = JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: 'OBJECT',
+            properties: {
+              summary: { type: 'STRING' },
+              suggestions: { type: 'ARRAY', items: { type: 'STRING' } },
             },
-          }),
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`); const json = await res.json(); const text = json?.candidates?.[0]?.content?.parts?.[0]?.text; aiSchedulerState.optDiagnosis = JSON.parse(text); aiSchedulerState.optResult = null; renderAISchedulerModal(trip, dates); showToast('已完成現有排程診斷'); } catch (err) { if (statusEl) statusEl.textContent = '診斷失敗，請確認 API 金鑰或網路。'; } }  async function runAIOptimizeApplyDraft() {
+            propertyOrdering: ['summary', 'suggestions'],
+          },
+        },
+      });
+
+      try {
+        let res = null;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          res = await fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: requestBody,
+          });
+          if (res.ok) break;
+          if ((res.status === 503 || res.status === 429) && attempt === 0) {
+            if (statusEl) statusEl.textContent = `伺服器忙碌（${res.status}），2 秒後自動重試...`;
+            await new Promise(r => setTimeout(r, 2000));
+            continue;
+          }
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const json = await res.json();
+        const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!text) throw new Error('模型未回傳內容');
+        aiSchedulerState.optDiagnosis = JSON.parse(text);
+        aiSchedulerState.optResult = null;
+        renderAISchedulerModal(trip, dates);
+        showToast('已完成現有排程診斷');
+      } catch (err) {
+        const detail = err?.message || '未知錯誤';
+        if (statusEl) statusEl.textContent = `診斷失敗（${detail}），請稍後再試。`;
+      }
+    }  async function runAIOptimizeApplyDraft() {
   const trip = getActiveTrip();
   if (!trip) return;
   const dates = ensureTripDays(trip);
@@ -3616,31 +3639,35 @@ logTripChange(trip, `AI 優化既有排程（${opt.schedule.length} 筆）`);
       showToast('已套用 AI 優化排程');
     }
 async function runAIScheduler() {
-      const trip = getActiveTrip();
-      if (!trip) return;
-      const dates = ensureTripDays(trip);
-      const validDrafts = aiSchedulerState.drafts.filter(d => (d.title || '').trim());
-      if (!validDrafts.length) {
-        showToast('請至少填寫一個候選景點名稱');
-        return;
-      }
+  const trip = getActiveTrip();
+  if (!trip) return;
+  const dates = ensureTripDays(trip);
+  const validDrafts = aiSchedulerState.drafts.filter(d => (d.title || '').trim());
+  if (!validDrafts.length) {
+    showToast('請至少填寫一個候選景點名稱');
+    return;
+  }
 
-      const statusEl = document.getElementById('ai-sched-status');
-      if (statusEl) {
-        statusEl.classList.remove('hidden');
-        statusEl.textContent = 'AI 正在評估動線、時段備註並補查地點資訊...';
-      }
+  const statusEl = document.getElementById('ai-sched-status');
+  if (statusEl) {
+    statusEl.classList.remove('hidden');
+    statusEl.textContent = 'AI 正在評估動線、時段備註並補查地點資訊...';
+  }
 
-      const targetDates = aiSchedulerState.scope === 'day' ? [state.activeDay] : dates;
-      const existingSummary = targetDates.map(d => ({
-        date: d,
-        theme: trip.days[d]?.theme || '',
-        items: (trip.days[d]?.items || []).map(i => ({ time: i.time, endTime: i.endTime || '', title: i.title, location: i.location || '' })),
-      }));
+  const targetDates = aiSchedulerState.scope === 'day' ? [state.activeDay] : dates;
+  const existingSummary = targetDates.map(d => ({
+    date: d,
+    theme: trip.days[d]?.theme || '',
+    items: (trip.days[d]?.items || []).map(i => ({
+      time: i.time,
+      endTime: i.endTime || '',
+      title: i.title,
+      location: i.location || '',
+    })),
+  }));
 
-      const apiUrl = 'https://tabinote-gemini-proxy.decembertree1.workers.dev';
-
-      const prompt = `你是旅遊規劃協作 AI。旅程目的地：${trip.destination}，模式：${aiSchedulerState.scope === 'day' ? '指定單日' : '整段多日'}，可排日期：${JSON.stringify(targetDates)}。
+  const apiUrl = 'https://tabinote-gemini-proxy.decembertree1.workers.dev';
+  const prompt = `你是旅遊規劃協作 AI。旅程目的地：${trip.destination}，模式：${aiSchedulerState.scope === 'day' ? '指定單日' : '整段多日'}，可排日期：${JSON.stringify(targetDates)}。
 既有行程參考：${JSON.stringify(existingSummary)}。
 預計交通方式：${aiSchedulerState.transportMode}（若為 auto 由 AI 自行決定）。大眾運輸請在 note 中標明公車/捷運/火車/高鐵與起迄站、班次、轉乘站；開車請寫路邊車格或停車場名稱與預估停車費。使用者候選清單：${JSON.stringify(validDrafts)}。
 
@@ -3650,53 +3677,67 @@ async function runAIScheduler() {
 3. 在 evaluation 評估體力、動線、時段衝突與備註可行性；在 suggestions 給出具體調整建議。
 4. 嚴格回傳 JSON。`;
 
-      try {
-        const res = await fetch(apiUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ role: 'user', parts: [{ text: prompt }] }],
-            generationConfig: {
-              responseMimeType: 'application/json',
-              responseSchema: {
-                type: 'OBJECT',
-                properties: {
-                  evaluation: { type: 'STRING' },
-                  suggestions: { type: 'ARRAY', items: { type: 'STRING' } },
-                  schedule: {
-                    type: 'ARRAY',
-                    items: {
-                      type: 'OBJECT',
-                      properties: {
-                        date: { type: 'STRING' },
-                        time: { type: 'STRING' },
-                        endTime: { type: 'STRING' },
-                        category: { type: 'STRING' },
-                        title: { type: 'STRING' },
-                        location: { type: 'STRING' },
-                        hours: { type: 'STRING' },
-                        mapUrl: { type: 'STRING' },
-                        note: { type: 'STRING' },
-                      },
-                      propertyOrdering: ['date', 'time', 'endTime', 'category', 'title', 'location', 'hours', 'mapUrl', 'note'],
-                    },
-                  },
-                },
-                propertyOrdering: ['evaluation', 'suggestions', 'schedule'],
+  const requestBody = JSON.stringify({
+    contents: [{ role: 'user', parts: [{ text: prompt }] }],
+    generationConfig: {
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: 'OBJECT',
+        properties: {
+          evaluation: { type: 'STRING' },
+          suggestions: { type: 'ARRAY', items: { type: 'STRING' } },
+          schedule: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              properties: {
+                date: { type: 'STRING' },
+                time: { type: 'STRING' },
+                endTime: { type: 'STRING' },
+                category: { type: 'STRING' },
+                title: { type: 'STRING' },
+                location: { type: 'STRING' },
+                hours: { type: 'STRING' },
+                mapUrl: { type: 'STRING' },
+                note: { type: 'STRING' },
               },
+              propertyOrdering: ['date', 'time', 'endTime', 'category', 'title', 'location', 'hours', 'mapUrl', 'note'],
             },
-          }),
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = await res.json();
-        const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
-        aiSchedulerState.result = JSON.parse(text);
-        renderAISchedulerModal(trip, dates);
-        showToast('AI 排程建議已產生');
-      } catch (err) {
-        if (statusEl) statusEl.textContent = 'AI 排程呼叫失敗，請確認 API 設定或網路後再試。';
+          },
+        },
+        propertyOrdering: ['evaluation', 'suggestions', 'schedule'],
+      },
+    },
+  });
+
+  try {
+    let res = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      res = await fetch(apiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: requestBody,
+      });
+      if (res.ok) break;
+      if ((res.status === 503 || res.status === 429) && attempt === 0) {
+        if (statusEl) statusEl.textContent = `伺服器忙碌（${res.status}），2 秒後自動重試...`;
+        await new Promise(r => setTimeout(r, 2000));
+        continue;
       }
+      throw new Error(`HTTP ${res.status}`);
     }
+
+    const json = await res.json();
+    const text = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!text) throw new Error('模型未回傳內容');
+    aiSchedulerState.result = JSON.parse(text);
+    renderAISchedulerModal(trip, dates);
+    showToast('AI 排程建議已產生');
+  } catch (err) {
+    const detail = err?.message || '未知錯誤';
+    if (statusEl) statusEl.textContent = `AI 排程呼叫失敗（${detail}），請確認 API 設定或網路後再試。`;
+  }
+}
 
     function applyAIScheduleResult() {
       const trip = getActiveTrip();
@@ -3827,13 +3868,22 @@ function focusQuickExpense() {
           },
         };
 
-        const response = await fetch(apiUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
+        let response = null;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          response = await fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          if (response.ok) break;
+          if ((response.status === 503 || response.status === 429) && attempt === 0) {
+            setStatus(`伺服器忙碌（${response.status}），2 秒後自動重試...`);
+            await new Promise(r => setTimeout(r, 2000));
+            continue;
+          }
+          throw new Error(`HTTP ${response.status}`);
+        }
 
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const result = await response.json();
         const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
         if (!text) throw new Error('無法取得辨識結果');
@@ -3850,7 +3900,8 @@ function focusQuickExpense() {
         setStatus('辨識完成！已自動填入下方欄位，請確認無誤後再按「記帳」。');
         showToast('收據辨識完成，請確認欄位內容');
       } catch (err) {
-        setStatus('辨識失敗，請確認收據清晰或稍後再試（仍可手動輸入）。', true);
+        const detail = err?.message || '未知錯誤';
+        setStatus(`辨識失敗（${detail}），請確認收據清晰或稍後再試（仍可手動輸入）。`, true);
       } finally {
         input.value = '';
       }
@@ -4323,10 +4374,12 @@ function focusQuickExpense() {
 
     function exportAllJSON() {
       const blob = new Blob([JSON.stringify(appData, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `tabinote-backup-${new Date().toISOString().slice(0,10)}.json`;
+      a.href = url;
+      a.download = `tabinote-backup-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
       showToast('已匯出 JSON 備份');
     }
 
