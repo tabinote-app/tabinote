@@ -979,16 +979,39 @@ function loadData() {
       return dates;
     }
 
-    function showToast(msg) {
+    function showToast(msg, undoCallback = null) {
       const el = document.getElementById('toast');
-      document.getElementById('toast-text').textContent = msg;
+      const textEl = document.getElementById('toast-text');
+      const oldBtn = document.getElementById('toast-undo-btn');
+      if (oldBtn) oldBtn.remove();
+
+      textEl.textContent = msg;
+      el.classList.remove('pointer-events-none');
+
+      if (typeof undoCallback === 'function') {
+        const btn = document.createElement('button');
+        btn.id = 'toast-undo-btn';
+        btn.type = 'button';
+        btn.className = 'ml-2 px-2.5 py-0.5 rounded-full bg-white/20 hover:bg-white/30 text-white text-xs font-semibold transition pointer-events-auto';
+        btn.textContent = '復原';
+        btn.onclick = () => {
+          undoCallback();
+          el.classList.remove('opacity-100', 'translate-y-0');
+          el.classList.add('opacity-0', '-translate-y-2', 'pointer-events-none');
+          btn.remove();
+        };
+        textEl.parentNode.appendChild(btn);
+      } else {
+        el.classList.add('pointer-events-none');
+      }
+
       el.classList.remove('opacity-0', '-translate-y-2');
       el.classList.add('opacity-100', 'translate-y-0');
       clearTimeout(window.__toastTimer);
       window.__toastTimer = setTimeout(() => {
         el.classList.remove('opacity-100', 'translate-y-0');
-        el.classList.add('opacity-0', '-translate-y-2');
-      }, 2200);
+        el.classList.add('opacity-0', '-translate-y-2', 'pointer-events-none');
+      }, undoCallback ? 6000 : 2200);
     }
 
     function escapeHtml(str) {
@@ -4161,12 +4184,25 @@ function focusQuickExpense() {
 
     function deleteItem(itemId) {
       const trip = getActiveTrip();
-      const day = trip.days[state.activeDay];
-      const target = day.items.find(i => i.id === itemId);
-      day.items = day.items.filter(i => i.id !== itemId);
-      if (target) logTripChange(trip, `刪除行程「${target.title}」`);
+      const dayKey = state.activeDay;
+      const day = trip?.days?.[dayKey];
+      if (!day || !Array.isArray(day.items)) return;
+      const idx = day.items.findIndex(i => i.id === itemId);
+      if (idx === -1) return;
+
+      const [removed] = day.items.splice(idx, 1);
+      logTripChange(trip, `刪除行程「${removed.title}」`);
       saveData(); render();
-      showToast('已刪除行程');
+
+      showToast(`已刪除「${removed.title}」`, () => {
+        const curTrip = getActiveTrip();
+        const curDay = curTrip?.days?.[dayKey];
+        if (!curDay || !Array.isArray(curDay.items)) return;
+        curDay.items.splice(Math.min(idx, curDay.items.length), 0, removed);
+        logTripChange(curTrip, `復原行程「${removed.title}」`);
+        saveData(); render();
+        showToast(`已復原「${removed.title}」`);
+      });
     }
 
     function moveItem(itemId, direction) {
